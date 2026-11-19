@@ -37,6 +37,7 @@ fenric/markdown.py
 fenric/native_permission.py
 fenric/protocol.py
 fenric/remote.py
+fenric/remote_helper.py
 fenric/result.py
 fenric/sanitize.py
 fenric/serve_guard.py
@@ -133,6 +134,8 @@ docs/images/spec-secret-envrc.png
 docs/images/spec-secret-json.png
 docs/images/spec-secret-single.png
 docs/install.md
+docs/helper-design.md
+docs/helper-log.md
 docs/integration.md
 docs/markdown.md
 docs/media.md
@@ -176,6 +179,7 @@ fenric/markdown.py
 fenric/native_permission.py
 fenric/protocol.py
 fenric/remote.py
+fenric/remote_helper.py
 fenric/result.py
 fenric/sanitize.py
 fenric/serve_guard.py
@@ -183,6 +187,8 @@ fenric/session.py
 fenric/spec.py
 fenric/store.py
 fenric/target.py
+native/remote-helper/build.py
+native/remote-helper/main.swift
 package-inventory.txt
 package.json
 package.py
@@ -228,6 +234,7 @@ tests/test_media_examples.py
 tests/test_packaging.py
 tests/test_protocol.py
 tests/test_remote.py
+tests/test_remote_helper.py
 tests/test_result.py
 tests/test_sanitize.py
 tests/test_secret.py

@@ -159,7 +159,7 @@ WAV is served as `audio/wav`; the public audio demo exercises uncompressed PCM16
 
 ## Trusted-network readiness
 
-For standalone network use, the operator configures direct trusted-network HTTP with an explicit advertised host. On macOS, `fenric remote check` reads incoming-permission status for the actual interpreter without opening a listener or changing settings. Known blocks refuse startup; uncertain inspection gives a local-only readiness warning and may describe a working setup. Check first use from a peer while the receiving screen is visible; do not invent a new grant merely to satisfy incomplete inspection. Local permission is not off-host reachability. Existing native approval configuration remains separate, and ordinary setup/off must not change it.
+For standalone network use, the operator configures direct trusted-network HTTP with an explicit advertised host. On macOS, `fenric remote check` reads incoming-permission status for the actual interpreter without opening a listener or changing settings. Known blocks refuse startup; uncertain inspection gives a local-only readiness warning and may describe a working setup. Check first use from a peer while the receiving screen is visible; do not invent a new grant merely to satisfy incomplete inspection. Local permission is not off-host reachability. Ordinary dialogs read only `standalone-remote.json`, never the native `remote.json` fallback, and perform no Tailscale discovery or Serve. Their setup accepts HTTP only. Existing native approval configuration remains separate, and ordinary setup/off must not change it.
 
 ## Selected video and local speech
 

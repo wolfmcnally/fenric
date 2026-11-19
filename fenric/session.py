@@ -82,6 +82,7 @@ class Session:
         surface: str = "local",
         subject: str | None = None,
         acknowledge_settled: bool = False,
+        _replay_only: bool = False,
     ) -> bool:
         try:
             value = self._validate(payload)
@@ -97,6 +98,8 @@ class Session:
             if self._reserved:
                 # Remote retries acknowledge terminal custody, never run a sink.
                 return acknowledge_settled or self._authorize is None
+            if _replay_only:
+                return False
             if self._authorize is not None and not self._admit(surface, subject):
                 return False
             self._reserved = True

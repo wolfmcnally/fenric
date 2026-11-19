@@ -1129,7 +1129,8 @@ def test_private_capability_availability(
         "import pathlib,sys\npathlib.Path(sys.argv[1]).write_text(sys.stdin.read())\n"
     )
     config["announce"] = [sys.executable, str(announcement), str(leaked)]
-    remote._save(config)  # conftest confines this to the disposable configuration directory.
+    # Seed only the retained native fixture; ordinary setup cannot create it.
+    remote.config_path(native=True).write_text(json.dumps(config))
     message = _request()
     message["context"]["allowed_surfaces"] = ["local", "remote"]
     message["context"]["expected_observations"].append(

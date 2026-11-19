@@ -1,0 +1,17 @@
+# Helper implementation log
+
+## 2026-11-19 UTC — source-only transport
+
+Implemented the private Swift HTTP owner and explicit Python Session integration without changing runtime selection or installed artifacts. The test artifact has a compile-time loopback-only bind; production code is compiled only. Initial functional checks served identical generated HTML, then exercised exclusive OS-observed socket ownership, independent per-dialog lifetimes, strict actions, replay, selected media ranges, snapshot immutability, slow-sink control responsiveness, malformed control data and EOF cleanup.
+
+The first build exposed two toolchain issues: resolving `swiftc` selected `swift-frontend` by changing its invocation name, and the implicit host target lacked matching standard-library support. The build driver now preserves the compiler name and requires explicit SDK/target arguments. This is durable build behavior rather than a caller-memory workaround. An early shared-dispatch extraction moved the socket read outside the existing timeout refusal handler; the combined legacy contract test detected that regression and the original catch boundary was restored.
+
+No signing, installation, firewall, Tailscale, launch service, live peer, wildcard execution or real dialog was performed. Stable identity, upgrades, reboot and receiving-host permission behavior remain separate unqualified work.
+
+Independent review identified two compatibility issues before delivery: reserved-submit retries were refused while a sink ran, and POST admission had moved after body reading. The shared Session now supports an explicitly replay-only submission check that preserves normal validation and reservation semantics without running another sink; valid winning/losing pages receive custody state during a slow sink. Admission again precedes body reading. Tests additionally prove actual synthetic Python-owner exit closes the helper listener, autonomous authority-expiry cleanup and native initialization refusal at frame, file-count and per-file bounds.
+
+The separately approved ordinary-dialog cleanup removes legacy public setup flags and the ordinary HTTPS setup branch. Ordinary configuration reads only the standalone file, treats its absence as unconfigured and rejects legacy standalone shapes before discovery or Serve. Native-only configuration, authentication and approval implementations remain separate and unchanged; their fixtures write the retained schema directly. Updated source and native compatibility regressions passed together.
+
+The final independent review found Swift String dictionary equality treated canonically equivalent Unicode spellings as one manifest member, unlike Python's exact names. Resource custody and lookup now use UTF-8 byte keys. A synthetic snapshot regression verifies an unselected equivalent spelling is refused and both spellings can be selected independently with distinct bytes; the fixture does not rely on filesystem normalization.
+
+Validation at the stable review snapshot: 273 Python tests passed, including 26 helper tests; repository Ruff lint passed; Ruff format check passed for 76 Python files; both Swift branches compiled with warnings treated as errors, with only the loopback branch executed; package check passed with 48 wheel and 190 source-archive members; whitespace diff check passed. No build/test warning remained in the inspected output. The native source and build driver ship in the source archive, never the Python wheel; no compiled helper artifact ships.

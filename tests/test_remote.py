@@ -576,9 +576,18 @@ class WaitingBackend:
         return session.outcome
 
 
+def save_native_fixture(config):
+    """Seed the retained native schema directly; no public setup API exists for it."""
+    destination = remote.config_path(native=True)
+    destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w") as output:
+        json.dump(config, output)
+
+
 @pytest.fixture
 def tailnet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Replace only the external Tailscale executable and HTTPS proxy boundary."""
+    """Native-only legacy fixture; never configure an ordinary transport."""
     directory = tmp_path / "tailnet"
     directory.mkdir()
     info = {
@@ -629,7 +638,7 @@ sys.exit(1)
         "grace": 0.05,
         "announce": [],
     }
-    remote._save(config)
+    save_native_fixture(config)
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     class Proxy:
@@ -699,7 +708,9 @@ def dialog(tailnet, spec=CONFIRM, **options):
         ready.set()
 
     thread = threading.Thread(
-        target=lambda: answers.append(run(spec, backend=renderer, remote_status=status, **options))
+        target=lambda: answers.append(
+            run(spec, backend=renderer, remote_status=status, _https_only=True, **options)
+        )
     )
     thread.start()
     assert ready.wait(3) and renderer.ready.wait(3)
@@ -1434,96 +1445,69 @@ while True: time.sleep(1)
             wait_for(lambda: not mapping_file.exists())
 
 
-def test_machine_config_and_failures_report_once_without_blocking_desktop(
-    tailnet, monkeypatch, tmp_path, capfd
-):
+def test_ordinary_config_never_reads_native_or_starts_legacy(tailnet, monkeypatch, capfd):
     directory, config = tailnet
-    process_calls = []
-    socket_calls = []
-    original_popen = remote.subprocess.Popen
-    import socket
-
-    original_socket = socket.socket
-
-    def observed_popen(*args, **kwargs):
-        process_calls.append(args[0])
-        return original_popen(*args, **kwargs)
-
-    def observed_socket(*args, **kwargs):
-        socket_calls.append(args)
-        return original_socket(*args, **kwargs)
-
-    remote.off()
+    original = remote.config_path(native=True).read_bytes()
+    # The ordinary file is absent: even valid native configuration is not a fallback.
+    assert remote.read_config() is None
+    assert remote.read_config(native=True) == config
     statuses = []
-    monkeypatch.setattr(remote.subprocess, "Popen", observed_popen)
-    monkeypatch.setattr(socket, "socket", observed_socket)
     assert run(CONFIRM, backend=submits("yes"), remote_status=statuses.append).value is True
-    assert statuses[0]["reason"] == "disabled" and not (directory / "calls").exists()
-    remote.config_path().unlink()
-    remote.config_path(native=True).unlink()
-    statuses.clear()
-    assert run(CONFIRM, backend=submits("yes"), remote_status=statuses.append).value is True
-    assert statuses[0]["reason"] == "not configured" and not (directory / "calls").exists()
-    assert process_calls == [] and socket_calls == []
-    monkeypatch.setattr(remote.subprocess, "Popen", original_popen)
-    monkeypatch.setattr(socket, "socket", original_socket)
+    assert statuses[0]["reason"] == "not configured"
+    assert not (directory / "calls").exists()
     remote._save(config)
-    assert main(["remote", "status"]) == 0
-    output = capfd.readouterr()
-    assert json.loads(output.out)["enabled"] is True
-    for mutation, expected in (
-        ({"BackendState": "Stopped"}, "tailnet unavailable"),
-        ({"Self": {"Tags": ["tag:test"]}}, "owner unavailable"),
-        ({"CertDomains": []}, "HTTPS unavailable"),
-    ):
-        info = json.loads((directory / "info.json").read_text())
-        original = dict(info)
-        info.update(mutation)
-        (directory / "info.json").write_text(json.dumps(info))
-        statuses.clear()
-
-        # Keep the desktop alive until its one bounded status is actually delivered.
-        class AwaitStatus:
-            def show(self, page, session):
-                wait_for(lambda: bool(statuses))
-                return backend.Outcome(backend.SUBMITTED, {"action": "yes", "values": {}})
-
-        assert run(CONFIRM, backend=AwaitStatus(), remote_status=statuses.append).value is True
-        assert len(statuses) == 1 and statuses[0]["reason"] == expected
-        (directory / "info.json").write_text(json.dumps(original))
-    (directory / "hang").touch()
-    statuses.clear()
-    started = time.monotonic()
-    assert run(CONFIRM, backend=AwaitStatus(), remote_status=statuses.append).value is True
-    assert len(statuses) == 1 and statuses[0]["reason"] == "tailscale unavailable"
-    assert time.monotonic() - started < 2
-    (directory / "hang").unlink()
-    missing = dict(config, tailscale=str(directory / "missing"))
-    remote._save(missing)
-    statuses.clear()
-    assert run(CONFIRM, backend=AwaitStatus(), remote_status=statuses.append).value is True
-    assert len(statuses) == 1 and statuses[0]["reason"] == "tailscale unavailable"
-    remote._save(config)
-    assert (
-        main(
-            [
-                "remote",
-                "setup",
-                "--transport",
-                "serve-https",
-                "--tailscale",
-                config["tailscale"],
-                "--grace",
-                "0",
-            ]
+    with pytest.raises(remote.RemoteError, match="legacy standalone configuration unsupported"):
+        remote.read_config()
+    assert main(["remote", "status"]) == 3
+    assert remote.config_path(native=True).read_bytes() == original
+    for restriction in ({}, {"config": config}):
+        instance = remote.Remote(
+            build_page(validate_spec(CONFIRM)),
+            Session(60, lambda value: value, lambda value: "ok"),
+            **restriction,
         )
-        == 0
-    )
-    assert remote.config_path().stat().st_mode & 0o777 == 0o600
-    assert main(["remote", "off"]) == 0 and remote.read_config() == {"enabled": False}
+        instance.start()
+        try:
+            wait_for(lambda: instance.status is not None)
+            assert instance.status["status"] == "unavailable" and instance.status["url"] is None
+            assert instance.status["reason"].startswith(
+                "legacy standalone configuration unsupported"
+            )
+        finally:
+            instance.close()
+    assert not (directory / "calls").exists()
+    remote.off()
+    assert remote.read_config() == {"enabled": False}
+    assert remote.config_path(native=True).read_bytes() == original
     remote.config_path().write_text('{"enabled":true,"enabled":false}')
     with pytest.raises(remote.RemoteError, match="configuration error"):
         remote.read_config()
+
+
+@pytest.mark.parametrize(
+    "mutation,expected",
+    [
+        ({"BackendState": "Stopped"}, "tailnet unavailable"),
+        ({"Self": {"Tags": ["tag:test"]}}, "owner unavailable"),
+        ({"CertDomains": []}, "HTTPS unavailable"),
+    ],
+)
+def test_native_legacy_identity_validation_unchanged(tailnet, mutation, expected):
+    directory, config = tailnet
+    info = json.loads((directory / "info.json").read_text())
+    info.update(mutation)
+    (directory / "info.json").write_text(json.dumps(info))
+    instance = remote.Remote(
+        build_page(validate_spec(CONFIRM)),
+        Session(60, lambda value: value, lambda value: "ok"),
+        https_only=True,
+    )
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status == {"status": "unavailable", "url": None, "reason": expected}
+    finally:
+        instance.close()
 
 
 def test_announcement_and_concurrent_ports_preserve_owned_lifecycle(tailnet, tmp_path, monkeypatch):
@@ -1535,7 +1519,7 @@ def test_announcement_and_concurrent_ports_preserve_owned_lifecycle(tailnet, tmp
     )
     config["announce"] = [sys.executable, str(announce), str(delivered)]
     config["grace"] = 0.15
-    remote._save(config)
+    save_native_fixture(config)
     first, first_url, first_thread, _, _ = dialog(tailnet)
     try:
         first.session.touch()
@@ -1563,7 +1547,7 @@ def test_announcement_and_concurrent_ports_preserve_owned_lifecycle(tailnet, tmp
     )
     config["announce"] = [sys.executable, str(announce), str(pid_file), str(release), str(finished)]
     config["grace"] = 0
-    remote._save(config)
+    save_native_fixture(config)
     original_signal = os.killpg
     crossed = threading.Event()
 

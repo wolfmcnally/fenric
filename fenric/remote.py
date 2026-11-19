@@ -181,7 +181,7 @@ def incoming_permission(*, timeout: float = 2) -> dict[str, Any]:
 def config_path(*, native: bool = False, standalone: bool = False) -> Path:
     directory = Path(os.environ.get("FENRIC_CONFIG_DIR", "~/.config/fenric")).expanduser()
     ordinary = directory / "standalone-remote.json"
-    if standalone or (not native and os.path.lexists(ordinary)):
+    if standalone or not native:
         return ordinary
     return directory / "remote.json"
 
@@ -223,6 +223,10 @@ def read_config(*, native: bool = False) -> dict[str, Any] | None:
         if not value["enabled"] and set(value) == {"enabled"}:
             return value
         direct = value.get("transport") == "http"
+        if not native and not direct:
+            raise RemoteError(
+                "legacy standalone configuration unsupported; run fenric remote setup --host HOST"
+            )
         expected = {"enabled", "grace", "announce"} | (
             {"transport", "host"} if direct else {"tailscale", "ports"}
         )
@@ -363,6 +367,44 @@ def _identity(program: str, timeout: float) -> tuple[str, str]:
     ):
         raise RemoteError("HTTPS unavailable")
     return host, login
+
+
+def dispatch_action(
+    session: Session, raw: bytes, marker: str, subject: str | None, *, replay_only: bool = False
+) -> bool:
+    """Apply the same strict action grammar for either private transport."""
+    try:
+        value = _json(raw)
+        if not isinstance(value, dict):
+            raise ValueError
+        kind = value.get("kind")
+        if kind == "submit" and set(value) == {"kind", "payload"}:
+            return session.submit(
+                value["payload"],
+                marker=marker,
+                surface="remote",
+                subject=subject,
+                acknowledge_settled=True,
+                _replay_only=replay_only,
+            )
+        if kind in ("touch", "cancel", "expire") and set(value) == {"kind"}:
+            if kind == "touch":
+                session.touch()
+            elif kind == "cancel":
+                session.settle(
+                    backend.Outcome(backend.CANCELLED),
+                    marker=marker,
+                    surface="remote",
+                    subject=subject,
+                )
+            else:
+                session.expire(surface="remote", subject=subject)
+            return True
+        raise ValueError
+    except (ValueError, UnicodeError, RecursionError, OSError):
+        return False
+    finally:
+        value = None
 
 
 class _Server(http.server.ThreadingHTTPServer):
@@ -604,38 +646,13 @@ class Transport:
                     self.refuse()
                     return
                 try:
-                    value = _json(self.rfile.read(int(lengths[0])))
-                    if not isinstance(value, dict):
-                        raise ValueError
-                    kind = value.get("kind")
-                    if kind == "submit" and set(value) == {"kind", "payload"}:
-                        if not owner.session.submit(
-                            value["payload"],
-                            marker=self.headers["Fenric-Request"],
-                            surface="remote",
-                            subject=login,
-                            acknowledge_settled=True,
-                        ):
-                            raise ValueError
-                    elif kind in ("touch", "cancel", "expire") and set(value) == {"kind"}:
-                        if kind == "touch":
-                            owner.session.touch()
-                        elif kind == "cancel":
-                            owner.session.settle(
-                                backend.Outcome(backend.CANCELLED),
-                                marker=self.headers["Fenric-Request"],
-                                surface="remote",
-                                subject=login,
-                            )
-                        else:
-                            owner.session.expire(surface="remote", subject=login)
-                    else:
-                        raise ValueError
-                except (ValueError, UnicodeError, RecursionError, OSError):
+                    raw = self.rfile.read(int(lengths[0]))
+                except OSError:
                     self.refuse()
                     return
-                finally:
-                    value = None
+                if not dispatch_action(owner.session, raw, self.headers["Fenric-Request"], login):
+                    self.refuse()
+                    return
                 self.state_reply()
 
         # The very same bound socket listens until close: no release/rebind
@@ -737,6 +754,11 @@ class Remote:
             if not config["enabled"]:
                 raise RemoteError("disabled")
             direct = config.get("transport") == "http"
+            if not direct and not (self.private or self.https_only):
+                raise RemoteError(
+                    "legacy standalone configuration unsupported; "
+                    "run fenric remote setup --host HOST"
+                )
             if direct:
                 # Bearer links do not establish the principal required by an
                 # admitted native interaction. Keep its qualified path separate.
@@ -897,26 +919,11 @@ class Remote:
 
 def setup(
     *,
-    tailscale: str = "tailscale",
-    transport: str = "http",
     host: str | None = None,
-    port_start: int | None = None,
-    port_end: int | None = None,
     grace: float = 3,
     announce: str | None = None,
 ) -> None:
-    program = shutil.which(tailscale) if transport == "serve-https" else None
-    if transport == "serve-https" and not program:
-        raise RemoteError("tailscale unavailable")
     try:
-        if transport not in {"http", "serve-https"}:
-            raise ValueError
-        if (port_start is None) != (port_end is None):
-            raise ValueError
-        if transport == "http" and port_start is not None:
-            raise ValueError
-        if transport == "serve-https" and host is not None:
-            raise ValueError
         command = shlex.split(announce) if announce else []
         if command:
             executable = shutil.which(command[0])
@@ -927,17 +934,9 @@ def setup(
             "enabled": True,
             "grace": grace,
             "announce": command,
+            "transport": "http",
+            "host": _advertised_host(host),
         }
-        if transport == "http":
-            config.update(transport="http", host=_advertised_host(host))
-        else:
-            if port_start is None:
-                port_start, port_end = 8443, 8450
-            config.update(tailscale=str(Path(program).resolve()), ports=[port_start, port_end])
-        if transport == "serve-https" and (
-            not 1024 <= port_start <= port_end <= 65535 or port_end - port_start > 31
-        ):
-            raise ValueError
         if not math.isfinite(grace) or not 0 <= grace <= 60:
             raise ValueError
     except (ValueError, OSError):
