@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import plistlib
 import shutil
 import socket
 import subprocess
@@ -15,16 +16,21 @@ import time
 import uuid
 from dataclasses import replace
 from pathlib import Path
-from urllib.parse import quote
+from types import SimpleNamespace
+from urllib.parse import quote, urlsplit
 
 import pytest
 
-from fenric import backend
+from fenric import backend, remote
 from fenric.chrome import build_page
+from fenric.cli import main
+from fenric.engine import run
 from fenric.html_bundle import HtmlBundle, Resource, byte_range, document_policy
 from fenric.remote_helper import HelperTransport, _receive, _send
 from fenric.session import Session
 from fenric.spec import validate_spec
+
+from .test_remote import WaitingBackend, wait_for
 
 PROJECT = Path(__file__).resolve().parents[1]
 SWIFTC = Path(
@@ -494,3 +500,457 @@ def test_binary_decoder_rejects_unbounded_or_truncated_fields(raw):
     finally:
         first.close()
         second.close()
+
+
+def test_normal_cli_setup_and_engine_use_selected_helper_only(executable, monkeypatch, capsys):
+    from fenric import remote_helper
+
+    targets = []
+    owned = []
+    original_helper = remote_helper.HelperTransport
+
+    def native_backend(*args, **options):
+        transport = original_helper(*args, **options)
+        assert transport.bound_address == "127.0.0.1"
+        owned.append(transport)
+        return transport
+
+    def preflight(**options):
+        targets.append(options["target"])
+        return {"state": "allowed"}
+
+    def no_python_listener(*args, **kwargs):
+        pytest.fail("explicit native backend must never create a Python listener")
+
+    monkeypatch.setattr(remote, "incoming_permission", preflight)
+    monkeypatch.setattr(remote_helper, "HelperTransport", native_backend)
+    monkeypatch.setattr(remote, "_Server", no_python_listener)
+    monkeypatch.setattr(remote, "TERMINAL_SECONDS", 0.1)
+    assert (
+        main(
+            ["remote", "setup", "--host", "127.0.0.1", "--helper", str(executable), "--grace", "0"]
+        )
+        == 0
+    )
+    assert remote.read_config()["helper"] == str(executable.resolve())
+    assert capsys.readouterr().out == "ok\n"
+    renderer, answers, statuses = WaitingBackend(), [], []
+    thread = threading.Thread(
+        target=lambda: answers.append(
+            run(
+                {"verb": "confirm", "message": "Synthetic helper choice"},
+                backend=renderer,
+                remote_status=statuses.append,
+            )
+        )
+    )
+    thread.start()
+    try:
+        wait_for(lambda: bool(statuses))
+        assert renderer.ready.wait(1)
+        parsed = urlsplit(statuses[0]["url"])
+        endpoint = SimpleNamespace(
+            port=parsed.port,
+            authority=parsed.netloc,
+            origin="http://" + parsed.netloc,
+            path=parsed.path,
+        )
+        code, _, body = exchange(
+            endpoint,
+            endpoint.path + "/action",
+            method="POST",
+            raw=b'{"kind":"submit","payload":{"action":"yes","values":{}}}',
+        )
+        assert code == 200 and b'"ok"' in body
+        thread.join(2)
+        assert not thread.is_alive() and answers[0].value is True
+        assert targets == [executable.resolve(), executable.resolve()]
+        assert all(item._process.poll() is not None for item in owned)
+        with pytest.raises(OSError):
+            socket.create_connection(("127.0.0.1", parsed.port), timeout=0.1)
+    finally:
+        if renderer.session is not None:
+            renderer.session.settle(backend.Outcome(backend.CANCELLED))
+        thread.join(2)
+
+
+def test_selected_helper_failure_and_budget_have_no_python_fallback(page, monkeypatch):
+    monkeypatch.setattr(remote, "_Server", lambda *a, **k: pytest.fail("Python fallback"))
+    monkeypatch.setattr(remote, "incoming_permission", lambda **k: {"state": "allowed"})
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper": "/usr/bin/false",
+    }
+    instance = remote.Remote(
+        page, Session(3600, lambda v: v, lambda v: "ok"), config=config, budget=0.1
+    )
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status["status"] == "unavailable" and instance.status["url"] is None
+        assert instance.transport is None
+    finally:
+        instance.close()
+
+
+def test_failed_selected_helper_setup_preserves_configuration(monkeypatch):
+    remote.off()
+    original = remote.config_path().read_bytes()
+    monkeypatch.setattr(remote, "incoming_permission", lambda **k: {"state": "allowed"})
+    monkeypatch.setattr(remote, "_Server", lambda *a, **k: pytest.fail("Python fallback"))
+    monkeypatch.setattr(remote, "PROBE_SECONDS", 0.1)
+    assert main(["remote", "setup", "--host", "127.0.0.1", "--helper", "/usr/bin/false"]) == 3
+    assert remote.config_path().read_bytes() == original
+
+
+def test_resolved_selection_is_same_for_preflight_and_launch(
+    executable, page, monkeypatch, tmp_path
+):
+    selected = tmp_path / "selected-helper"
+    selected.symlink_to(executable)
+    observed = []
+
+    def preflight(**options):
+        observed.append(options["target"])
+        selected.unlink()
+        selected.symlink_to("/usr/bin/false")
+        return {"state": "allowed"}
+
+    monkeypatch.setattr(remote, "incoming_permission", preflight)
+    monkeypatch.setattr(remote, "_Server", lambda *a, **k: pytest.fail("Python fallback"))
+    monkeypatch.setattr(remote, "TERMINAL_SECONDS", 0)
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper": str(selected),
+    }
+    instance = remote.Remote(page, Session(3600, lambda v: v, lambda v: "ok"), config=config)
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status["status"] == "available"
+        assert instance.transport.bound_address == "127.0.0.1"
+        assert observed == [executable.resolve()]
+        assert instance.transport._process.args[0] == str(observed[0])
+    finally:
+        instance.close()
+
+
+def test_selected_helper_gets_only_remaining_setup_budget(executable, page, monkeypatch):
+    from fenric import remote_helper
+
+    budgets = []
+    original = remote_helper.HelperTransport
+
+    def slow_preflight(**options):
+        time.sleep(0.05)
+        return {"state": "allowed"}
+
+    def observed_helper(*args, **options):
+        budgets.append(options["setup_seconds"])
+        transport = original(*args, **options)
+        assert transport.bound_address == "127.0.0.1"
+        return transport
+
+    def late_probe(*args, **options):
+        time.sleep(0.1)
+        return True
+
+    monkeypatch.setattr(remote, "incoming_permission", slow_preflight)
+    monkeypatch.setattr(remote_helper, "HelperTransport", observed_helper)
+    monkeypatch.setattr(remote, "_ready_http", late_probe)
+    monkeypatch.setattr(remote, "_Server", lambda *a, **k: pytest.fail("Python fallback"))
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper": str(executable),
+    }
+    instance = remote.Remote(
+        page, Session(3600, lambda v: v, lambda v: "ok"), config=config, budget=0.12
+    )
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status == {"status": "unavailable", "url": None, "reason": "setup failed"}
+        assert len(budgets) == 1 and 0 < budgets[0] < 0.09
+    finally:
+        instance.close()
+
+
+@pytest.mark.parametrize(
+    "selection", [None, "relative/helper", "/missing/helper", "directory", "not-executable"]
+)
+def test_helper_config_rejects_invalid_explicit_selection(selection, tmp_path):
+    if selection in {"directory", "not-executable"}:
+        item = tmp_path / selection
+        item.mkdir() if selection == "directory" else item.write_text("inert")
+        selection = str(item)
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper": selection,
+    }
+    remote._save(config)
+    with pytest.raises(remote.RemoteError, match="configuration error"):
+        remote.read_config()
+
+
+def test_helper_config_native_preservation_and_python_reselection(executable, monkeypatch):
+    from .test_remote import save_native_fixture
+
+    native = {
+        "enabled": True,
+        "tailscale": "/synthetic/native-tool",
+        "ports": [8443, 8445],
+        "grace": 0,
+        "announce": [],
+    }
+    save_native_fixture(native)
+    original = remote.config_path(native=True).read_bytes()
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper": str(executable),
+    }
+    remote._save(config)
+    assert remote.read_config()["helper"] == str(executable.resolve())
+    assert remote.read_config(native=True) == native
+    monkeypatch.setattr(remote, "incoming_permission", lambda **k: {"state": "allowed"})
+    monkeypatch.setattr(remote, "_ready_http", lambda *a: True)
+    original_server = remote._Server
+    monkeypatch.setattr(
+        remote, "_Server", lambda address, handler: original_server(("127.0.0.1", 0), handler)
+    )
+    monkeypatch.setattr(remote, "TERMINAL_SECONDS", 0)
+    assert main(["remote", "setup", "--host", "127.0.0.1"]) == 0
+    assert "helper" not in remote.read_config()
+    assert remote.config_path(native=True).read_bytes() == original
+    remote.config_path(native=True).write_text(json.dumps(dict(native, helper=str(executable))))
+    with pytest.raises(remote.RemoteError, match="configuration error"):
+        remote.read_config(native=True)
+    remote.config_path(native=True).write_bytes(original)
+
+
+def test_remote_check_requires_valid_enabled_ordinary_config(monkeypatch, capsys):
+    monkeypatch.setattr(
+        remote, "incoming_permission", lambda **k: pytest.fail("no selected backend")
+    )
+    assert main(["remote", "check"]) == 4
+    assert json.loads(capsys.readouterr().out)["state"] == "not-configured"
+    remote.off()
+    assert main(["remote", "check"]) == 4
+    assert json.loads(capsys.readouterr().out)["state"] == "disabled"
+    remote.config_path().write_text("invalid")
+    assert main(["remote", "check"]) == 3
+    assert "configuration error" in capsys.readouterr().err
+
+
+@pytest.fixture
+def declared_helper(tmp_path):
+    executable = tmp_path / "FenricHelper.app/Contents/MacOS/FenricHelper"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"inert metadata fixture; never execute")
+    executable.chmod(0o700)
+    metadata = executable.parent.parent / "Info.plist"
+    metadata.write_bytes(
+        plistlib.dumps(
+            {
+                "CFBundleIdentifier": "com.wolfmcnally.fenric.helper",
+                "CFBundleExecutable": "FenricHelper",
+            }
+        )
+    )
+    return executable, metadata
+
+
+@pytest.mark.parametrize("helper_allowed", [False, True])
+@pytest.mark.parametrize("registration", ["executable", "bundle", "identifier"])
+def test_firewall_attribution_is_to_selected_helper_not_python(
+    declared_helper,
+    monkeypatch,
+    capsys,
+    helper_allowed,
+    registration,
+):
+    executable, _ = declared_helper
+    python = "/synthetic/python"
+    selector = {
+        "executable": str(executable),
+        "bundle": str(executable.parents[2]),
+        "identifier": "com.wolfmcnally.fenric.helper",
+    }[registration]
+    allow, block = "(Allow incoming connections)", "(Block incoming connections)"
+    output = {
+        "--getglobalstate": "Firewall is enabled. (State = 1)",
+        "--getblockall": "Firewall has block all state set to disabled.",
+        "--listapps": f"Total number of apps = 2\n0 : {python}\n "
+        f"{block if helper_allowed else allow}\n1 : {selector}\n "
+        f"{allow if helper_allowed else block}",
+    }
+    monkeypatch.setattr(remote.sys, "platform", "darwin")
+    monkeypatch.setattr(remote, "_firewall_text", lambda option, deadline: output[option])
+    monkeypatch.setattr(remote, "_kernel_executable", lambda: python)
+    monkeypatch.setattr(remote, "_application_identifier", lambda: "synthetic.python")
+    assert remote.incoming_permission()["state"] == ("blocked" if helper_allowed else "allowed")
+    monkeypatch.setattr(remote, "_kernel_executable", lambda: pytest.fail("borrowed Python path"))
+    monkeypatch.setattr(
+        remote, "_application_identifier", lambda: pytest.fail("borrowed CF identity")
+    )
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper": str(executable),
+    }
+    remote._save(config)
+    assert main(["remote", "check"]) == (0 if helper_allowed else 4)
+    result = json.loads(capsys.readouterr().out)
+    assert result["state"] == ("allowed" if helper_allowed else "blocked")
+    assert result["executable"] == str(executable)
+    assert result["application_identifier"] == "com.wolfmcnally.fenric.helper"
+    assert result["identity_basis"] == "declared-bundle-metadata"
+
+
+@pytest.mark.parametrize(
+    "damage", ["missing", "invalid", "broken-xml", "large", "mismatch", "misplaced"]
+)
+def test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive(
+    declared_helper,
+    monkeypatch,
+    damage,
+):
+    executable, metadata = declared_helper
+    if damage == "missing":
+        metadata.unlink()
+    elif damage == "invalid":
+        metadata.write_bytes(b"not a plist")
+    elif damage == "broken-xml":
+        metadata.write_bytes(b'<?xml version="1.0"?><plist><dict>')
+    elif damage == "large":
+        metadata.write_bytes(b"x" * 65537)
+    elif damage == "mismatch":
+        metadata.write_bytes(
+            plistlib.dumps(
+                {"CFBundleIdentifier": "unrelated.app", "CFBundleExecutable": "SomeOtherBinary"}
+            )
+        )
+    else:
+        misplaced = executable.parent / "misplaced/FenricHelper"
+        misplaced.parent.mkdir()
+        executable.rename(misplaced)
+        executable = misplaced
+    output = {
+        "--getglobalstate": "Firewall is enabled. (State = 1)",
+        "--getblockall": "Firewall has block all state set to disabled.",
+        "--listapps": "Total number of apps = 0",
+    }
+    monkeypatch.setattr(remote.sys, "platform", "darwin")
+    monkeypatch.setattr(remote, "_firewall_text", lambda option, deadline: output[option])
+    result = remote.incoming_permission(target=executable)
+    assert result["state"] == "unknown" and result["application_identifier"] is None
+    assert result["identity_basis"] == "unavailable"
+    output["--listapps"] = (
+        f"Total number of apps = 1\n0 : {executable}\n (Allow incoming connections)"
+    )
+    assert remote.incoming_permission(target=executable)["state"] == "allowed"
+    output["--getblockall"] = "Firewall has block all state set to enabled."
+    assert remote.incoming_permission(target=executable)["reason"] == "block-all"
+
+
+def test_helper_nonmac_preflight_uses_selected_path_only(declared_helper, monkeypatch):
+    executable, _ = declared_helper
+    monkeypatch.setattr(remote.sys, "platform", "linux")
+    monkeypatch.setattr(remote, "_firewall_text", lambda *a: pytest.fail("macOS query on Linux"))
+    result = remote.incoming_permission(target=executable)
+    assert result["state"] == "not-applicable" and result["executable"] == str(executable)
+
+
+def test_compile_only_app_bundle_metadata_and_existing_output(executable, tmp_path):
+    bundle = tmp_path / "FenricHelper.app"
+    command = [
+        sys.executable,
+        PROJECT / "native/remote-helper/build.py",
+        "--swiftc",
+        SWIFTC,
+        "--sdk",
+        SDK,
+        "--target",
+        "arm64-apple-macosx15.0",
+        "--bundle-output",
+        bundle,
+        "--test-loopback",
+    ]
+    subprocess.run(command, capture_output=True, check=True)
+    binary = bundle / "Contents/MacOS/FenricHelper"
+    original = binary.read_bytes()
+    assert original and os.access(binary, os.X_OK)
+    metadata = plistlib.loads((bundle / "Contents/Info.plist").read_bytes())
+    assert metadata["CFBundleIdentifier"] == "com.wolfmcnally.fenric.helper"
+    assert metadata["CFBundleExecutable"] == binary.name
+    assert metadata["LSMinimumSystemVersion"] == "15.0"
+    repeated = subprocess.run(command, capture_output=True)
+    assert repeated.returncode != 0 and b"output already exists" in repeated.stderr
+    assert binary.read_bytes() == original
+    rejected_target = subprocess.run(
+        [
+            *command[: command.index("--target") + 1],
+            "arm64-apple-macosx14.0",
+            "--bundle-output",
+            tmp_path / "WrongTarget.app",
+        ],
+        capture_output=True,
+    )
+    assert rejected_target.returncode != 0 and not (tmp_path / "WrongTarget.app").exists()
+
+
+def test_compile_failure_removes_only_new_partial_bundle_and_never_signs(tmp_path):
+    compiler = tmp_path / "synthetic-compiler"
+    record = tmp_path / "compiler-arguments.jsonl"
+    compiler.write_text(
+        f"#!{sys.executable}\nimport json,pathlib,sys\n"
+        f"with pathlib.Path({str(record)!r}).open('a') as out: "
+        "out.write(json.dumps(sys.argv[1:])+'\\n')\n"
+        "if sys.argv[1:]==['--version']: print('synthetic compiler'); sys.exit(0)\n"
+        "pathlib.Path(sys.argv[sys.argv.index('-o')+1]).write_text('partial')\n"
+        "sys.exit(7)\n"
+    )
+    compiler.chmod(0o700)
+    bundle = tmp_path / "Failed.app"
+    result = subprocess.run(
+        [
+            sys.executable,
+            PROJECT / "native/remote-helper/build.py",
+            "--swiftc",
+            compiler,
+            "--sdk",
+            tmp_path,
+            "--target",
+            "arm64-apple-macosx15.0",
+            "--bundle-output",
+            bundle,
+        ],
+        capture_output=True,
+    )
+    assert result.returncode != 0 and not bundle.exists()
+    calls = [json.loads(line) for line in record.read_text().splitlines()]
+    assert len(calls) == 2 and calls[0] == ["--version"]
+    assert calls[1][-2:] == ["-o", str(bundle / "Contents/MacOS/FenricHelper")]
+    assert not any("sign" in item or "security" in item for call in calls for item in call)

@@ -10,6 +10,7 @@ import ipaddress
 import json
 import math
 import os
+import plistlib
 import re
 import secrets
 import shlex
@@ -104,7 +105,46 @@ def _firewall_text(option: str, deadline: float) -> str:
     return result.stdout.decode("ascii").strip()
 
 
-def incoming_permission(*, timeout: float = 2) -> dict[str, Any]:
+def _helper_executable(value: Any) -> Path:
+    """Resolve one explicit ordinary backend; never discover or fall back."""
+    if not isinstance(value, str) or not value or not Path(value).is_absolute():
+        raise ValueError
+    try:
+        selected = Path(value).resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise ValueError from None
+    if not selected.is_file() or not os.access(selected, os.X_OK):
+        raise ValueError
+    return selected
+
+
+def _helper_identity(executable: Path) -> tuple[str, str]:
+    """Read a bounded containing app declaration, never claim signature proof."""
+    macos = executable.parent
+    contents = macos.parent
+    bundle = contents.parent
+    if macos.name != "MacOS" or contents.name != "Contents" or bundle.suffix != ".app":
+        raise ValueError
+    metadata = contents / "Info.plist"
+    info = metadata.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+        raise ValueError
+    with metadata.open("rb") as handle:
+        data = handle.read(65537)
+    if len(data) > 65536:
+        raise ValueError
+    value = plistlib.loads(data)
+    if (
+        not isinstance(value, dict)
+        or value.get("CFBundleExecutable") != executable.name
+        or not isinstance(value.get("CFBundleIdentifier"), str)
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}", value["CFBundleIdentifier"])
+    ):
+        raise ValueError
+    return str(bundle), value["CFBundleIdentifier"]
+
+
+def incoming_permission(*, timeout: float = 2, target: Path | None = None) -> dict[str, Any]:
     """Read-only point-in-time macOS preflight, never a peer-reachability proof.
 
     An explicit allow or disabled firewall is known locally. An unregistered
@@ -118,9 +158,16 @@ def incoming_permission(*, timeout: float = 2) -> dict[str, Any]:
         "reason": "inspection-unavailable",
         "reachability": "unverified",
     }
+    if target is not None:
+        result.update(
+            executable=str(target),
+            application_path=None,
+            identity_basis="unavailable",
+            reason="helper-identity-unavailable",
+        )
     if sys.platform != "darwin":
         result.update(
-            executable=os.path.realpath(sys.executable),
+            executable=str(target) if target is not None else os.path.realpath(sys.executable),
             state="not-applicable",
             reason="macos-preflight-not-applied",
         )
@@ -128,14 +175,28 @@ def incoming_permission(*, timeout: float = 2) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
     # Identity is best-effort; failure must not hide an independently known
     # global block or discard a usable path when only the bundle lookup fails.
-    for field, query in (
-        ("executable", _kernel_executable),
-        ("application_identifier", _application_identifier),
-    ):
+    if target is not None:
         try:
-            result[field] = query()
-        except (OSError, ValueError, UnicodeError, AttributeError):
+            bundle, identifier = _helper_identity(target)
+            result.update(
+                application_path=bundle,
+                application_identifier=identifier,
+                identity_basis="declared-bundle-metadata",
+                reason="inspection-unavailable",
+            )
+        except Exception:
+            # Plist parsing has several format-specific exceptions; a malformed
+            # declaration must stay unknown without hiding independent ALF state.
             pass
+    else:
+        for field, query in (
+            ("executable", _kernel_executable),
+            ("application_identifier", _application_identifier),
+        ):
+            try:
+                result[field] = query()
+            except (OSError, ValueError, UnicodeError, AttributeError):
+                pass
     executable = result["executable"]
     application = result["application_identifier"]
     try:
@@ -161,6 +222,11 @@ def incoming_permission(*, timeout: float = 2) -> dict[str, Any]:
         for index, match in enumerate(entries):
             if match and (
                 (match[1].startswith("/") and os.path.realpath(match[1]) == executable)
+                or (
+                    result.get("application_path") is not None
+                    and match[1].startswith("/")
+                    and os.path.realpath(match[1]) == result["application_path"]
+                )
                 or (application is not None and match[1] == application)
             ):
                 observed = lines[index + 1].strip() if index + 1 < len(lines) else ""
@@ -171,7 +237,7 @@ def incoming_permission(*, timeout: float = 2) -> dict[str, Any]:
             elif set(observations) == {"(Block incoming connections)"}:
                 result.update(state="blocked", reason="application-blocked")
             return result
-        if executable is not None or application is not None:
+        if (target is None and executable is not None) or application is not None:
             result.update(state="unregistered", reason="application-unregistered")
     except (OSError, ValueError, UnicodeError, AttributeError, subprocess.TimeoutExpired):
         pass
@@ -230,6 +296,9 @@ def read_config(*, native: bool = False) -> dict[str, Any] | None:
         expected = {"enabled", "grace", "announce"} | (
             {"transport", "host"} if direct else {"tailscale", "ports"}
         )
+        if not native and direct and "helper" in value:
+            expected.add("helper")
+            value["helper"] = str(_helper_executable(value["helper"]))
         if set(value) != expected:
             raise ValueError
         if direct:
@@ -312,9 +381,7 @@ def _advertised_host(value: Any) -> str:
 
 def _ready_http(transport: Transport, timeout: float) -> bool:
     """Probe only the held local socket, never DNS or an advertised peer."""
-    connection = http.client.HTTPConnection(
-        "127.0.0.1", transport.server.server_port, timeout=timeout
-    )
+    connection = http.client.HTTPConnection("127.0.0.1", transport.port, timeout=timeout)
     try:
         connection.request("GET", transport.path, headers={"Host": transport.authority})
         response = connection.getresponse()
@@ -658,6 +725,7 @@ class Transport:
         # The very same bound socket listens until close: no release/rebind
         # interval, Serve interception, fixed public port or shared listener.
         self.server = _Server(("0.0.0.0" if direct else "127.0.0.1", 0), Handler)
+        self.port = self.server.server_port
         if local or direct:
             self.authority = f"{authority if direct else '127.0.0.1'}:{self.server.server_port}"
             self.origin = "http://" + self.authority
@@ -764,7 +832,11 @@ class Remote:
                 # admitted native interaction. Keep its qualified path separate.
                 if self.private or self.https_only:
                     raise RemoteError("surface not admitted")
-                permission = incoming_permission(timeout=max(0.01, deadline - time.monotonic()))
+                helper = _helper_executable(config["helper"]) if "helper" in config else None
+                permission = incoming_permission(
+                    timeout=max(0.01, deadline - time.monotonic()),
+                    **({"target": helper} if helper is not None else {}),
+                )
                 if permission["state"] == "blocked":
                     raise RemoteError("incoming connections blocked; run fenric remote check")
                 if time.monotonic() >= deadline:
@@ -777,7 +849,21 @@ class Remote:
             if self._stop.is_set() or self.session.done.is_set():
                 raise RemoteError("session ended")
             if direct:
-                transport = Transport(self.page, self.session, host, login, direct=True)
+                if helper is not None:
+                    from fenric.remote_helper import HelperTransport
+
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise RemoteError("setup failed")
+                    transport = HelperTransport(
+                        self.page,
+                        self.session,
+                        host,
+                        executable=helper,
+                        setup_seconds=remaining,
+                    )
+                else:
+                    transport = Transport(self.page, self.session, host, login, direct=True)
                 self.transport = transport
                 url = transport.origin + transport.path
                 if not _ready_http(transport, max(0.01, min(0.5, deadline - time.monotonic()))):
@@ -922,6 +1008,7 @@ def setup(
     host: str | None = None,
     grace: float = 3,
     announce: str | None = None,
+    helper: str | None = None,
 ) -> None:
     try:
         command = shlex.split(announce) if announce else []
@@ -937,6 +1024,8 @@ def setup(
             "transport": "http",
             "host": _advertised_host(host),
         }
+        if helper is not None:
+            config["helper"] = str(_helper_executable(helper))
         if not math.isfinite(grace) or not 0 <= grace <= 60:
             raise ValueError
     except (ValueError, OSError):
@@ -953,3 +1042,12 @@ def setup(
     if not probe.status or probe.status["status"] != "available":
         raise RemoteError(probe.status["reason"] if probe.status else "setup failed")
     _save(config, standalone=True)
+
+
+def check() -> dict[str, Any]:
+    """Inspect the configured ordinary listener owner, never a native route."""
+    config = read_config()
+    if config is None or not config["enabled"]:
+        label = "not-configured" if config is None else "disabled"
+        return {"state": label, "reason": label, "executable": None, "reachability": "unverified"}
+    return incoming_permission(**({"target": Path(config["helper"])} if "helper" in config else {}))

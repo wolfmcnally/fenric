@@ -194,6 +194,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands = machine.add_subparsers(dest="remote_command", required=True)
     configure = commands.add_parser("setup", allow_abbrev=False)
     configure.add_argument("--host")
+    configure.add_argument("--helper")
     configure.add_argument("--grace", type=float, default=3)
     configure.add_argument("--announce")
     commands.add_parser("status", allow_abbrev=False)
@@ -284,13 +285,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                         host=args.host,
                         grace=args.grace,
                         announce=args.announce,
+                        helper=args.helper,
                     )
                     print("ok")
                 elif args.remote_command == "off":
                     remote.off()
                     print("ok")
                 elif args.remote_command == "check":
-                    result = remote.incoming_permission()
+                    result = remote.check()
                     print(json.dumps(result, separators=(",", ":")))
                     return EXIT_OK if result["state"] in {"allowed", "not-applicable"} else 4
                 else:

@@ -208,6 +208,9 @@ def test_firewall_queries_are_readonly_bounded_and_refuse_errors(monkeypatch):
 )
 def test_remote_check_is_data_only_and_has_meaningful_exit(monkeypatch, capsys, state):
     result = {"state": state, "executable": "/example/python3.11", "reachability": "unverified"}
+    remote._save(
+        {"enabled": True, "transport": "http", "host": "127.0.0.1", "grace": 0, "announce": []}
+    )
     monkeypatch.setattr(remote, "incoming_permission", lambda: result)
     assert main(["remote", "check"]) == (0 if state in {"allowed", "not-applicable"} else 4)
     assert json.loads(capsys.readouterr().out) == result

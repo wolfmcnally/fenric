@@ -1,4 +1,4 @@
-"""Private, explicitly selected native transport; never selected by the CLI.
+"""Explicit native transport for a configured ordinary-dialog backend.
 
 The child owns HTTP. This process retains only a private, single-admission
 domain channel and the existing Session's authority and answer handling.
@@ -68,8 +68,9 @@ def _send(stream: socket.socket, tag: int, identifier: int, *fields: bytes) -> N
 class HelperTransport:
     """One explicitly supplied executable, one immutable page, one Session.
 
-    No executable discovery, launch service, fallback, config or installation.
-    Construction must finish within the setup deadline; close reaps the child.
+    Ordinary configuration selects the executable. This class adds no discovery,
+    launch service, fallback or installation. Construction must finish within
+    the setup deadline; close reaps the child.
     """
 
     def __init__(
@@ -105,7 +106,7 @@ class HelperTransport:
             self._listener.settimeout(max(0.001, deadline - time.monotonic()))
             nonce = secrets.token_hex(32)
             self._process = subprocess.Popen(
-                [str(executable.resolve(strict=True)), channel_path, nonce],
+                [str(executable), channel_path, nonce],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
