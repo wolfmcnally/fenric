@@ -9,6 +9,7 @@ let chunkSize = 65536
 func require(_ condition: Bool) throws {
     if !condition { throw Failure.refused }
 }
+func sameUser(_ peer: uid_t) -> Bool { peer == getuid() }
 func exact(_ fd: Int32, _ count: Int) throws -> Data {
     var output = Data(count: count)
     try output.withUnsafeMutableBytes { bytes in
@@ -363,14 +364,14 @@ func directControl(_ socketPath: String) throws -> Int32 {
     }
     try require(connected == 0)
     var uid: uid_t = 0, gid: gid_t = 0
-    try require(getpeereid(control, &uid, &gid) == 0 && uid == getuid())
+    try require(getpeereid(control, &uid, &gid) == 0 && sameUser(uid))
     return control
 }
 func runDialog(_ control: Int32, _ nonce: String) throws {
     alarm(4)
     try require(validNonce(nonce))
     var uid: uid_t = 0, gid: gid_t = 0
-    try require(getpeereid(control, &uid, &gid) == 0 && uid == getuid())
+    try require(getpeereid(control, &uid, &gid) == 0 && sameUser(uid))
     var setupTimeout = timeval(tv_sec: 4, tv_usec: 0)
     setsockopt(control, SOL_SOCKET, SO_RCVTIMEO, &setupTimeout, socklen_t(MemoryLayout<timeval>.size))
     let listener = Darwin.socket(AF_INET, SOCK_STREAM, 0)
@@ -460,9 +461,101 @@ func runDialog(_ control: Int32, _ nonce: String) throws {
         Thread.detachNewThread { server.handle(fd) }
     }
 }
-@_silgen_name("launch_activate_socket")
-func activateSocket(_ name: UnsafePointer<CChar>, _ fds: UnsafeMutablePointer<UnsafeMutablePointer<Int32>?>,
-                    _ count: UnsafeMutablePointer<Int>) -> Int32
+// Only the resident broker installs termination handlers. Workers and direct
+// dialogs retain the existing default signal behavior.
+var brokerStopping: sig_atomic_t = 0
+
+func ownedEndpoint(_ socketPath: String) throws -> (Int32, Int32, stat) {
+    try require(getuid() != 0 && socketPath.hasPrefix("/") && !socketPath.contains("\0"))
+    let directory = (socketPath as NSString).deletingLastPathComponent
+    let lockPath = directory + "/broker.lock"
+    var parent = stat()
+    try require(lstat(directory, &parent) == 0 && parent.st_uid == getuid() &&
+        parent.st_mode & 0o177777 == 0o40700)
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let bytes = Array(socketPath.utf8) + [0]
+    try require(bytes.count <= MemoryLayout.size(ofValue: address.sun_path))
+    withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+    let lockFD = open(lockPath, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0o600)
+    try require(lockFD >= 0)
+    var succeeded = false
+    defer { if !succeeded { Darwin.close(lockFD) } }
+    var lockInfo = stat()
+    try require(fstat(lockFD, &lockInfo) == 0 && lockInfo.st_uid == getuid() &&
+        lockInfo.st_mode & 0o177777 == 0o100600 && lockInfo.st_nlink == 1 &&
+        flock(lockFD, LOCK_EX | LOCK_NB) == 0)
+    func lockStillOwned() -> Bool {
+        var current = stat(), currentParent = stat()
+        return lstat(lockPath, &current) == 0 && current.st_dev == lockInfo.st_dev &&
+            current.st_ino == lockInfo.st_ino && current.st_uid == getuid() &&
+            current.st_mode & 0o177777 == 0o100600 && current.st_nlink == 1 &&
+            lstat(directory, &currentParent) == 0 && currentParent.st_dev == parent.st_dev &&
+            currentParent.st_ino == parent.st_ino && currentParent.st_uid == getuid() &&
+            currentParent.st_mode & 0o177777 == 0o40700
+    }
+    var previous = stat()
+    if lstat(socketPath, &previous) == 0 {
+        try require(previous.st_uid == getuid() && previous.st_mode & 0o177777 == 0o140600)
+        let probe = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        try require(probe >= 0)
+        defer { Darwin.close(probe) }
+        try require(fcntl(probe, F_SETFL, O_NONBLOCK) == 0)
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(probe, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        let connectionError = errno
+        try require(connected == -1 && connectionError == ECONNREFUSED)
+        var current = stat()
+        try require(lockStillOwned() && lstat(socketPath, &current) == 0 &&
+            current.st_dev == previous.st_dev && current.st_ino == previous.st_ino &&
+            current.st_uid == getuid() && current.st_mode & 0o177777 == 0o140600)
+        try require(unlink(socketPath) == 0)
+    } else { try require(errno == ENOENT) }
+    try require(lockStillOwned())
+    let listener = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+    try require(listener >= 0)
+    defer { if !succeeded { Darwin.close(listener) } }
+    try require(fcntl(listener, F_SETFD, FD_CLOEXEC) == 0)
+    let bound = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            Darwin.bind(listener, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+        }
+    }
+    try require(bound == 0)
+    var endpoint = stat()
+    try require(lstat(socketPath, &endpoint) == 0)
+    defer {
+        if !succeeded {
+            var current = stat()
+            if lstat(socketPath, &current) == 0 && current.st_dev == endpoint.st_dev &&
+                current.st_ino == endpoint.st_ino { unlink(socketPath) }
+        }
+    }
+    try require(chmod(socketPath, 0o600) == 0 && Darwin.listen(listener, 16) == 0)
+    var current = stat()
+    try require(lockStillOwned() && lstat(socketPath, &current) == 0 &&
+        current.st_dev == endpoint.st_dev && current.st_ino == endpoint.st_ino &&
+        current.st_uid == getuid() && current.st_mode & 0o177777 == 0o140600)
+    succeeded = true
+    return (listener, lockFD, endpoint)
+}
+func residentBroker(_ endpoint: String) throws {
+    let (listener, lockFD, identity) = try ownedEndpoint(endpoint)
+    defer {
+        Darwin.close(listener)
+        var current = stat()
+        if lstat(endpoint, &current) == 0 && current.st_dev == identity.st_dev &&
+            current.st_ino == identity.st_ino { unlink(endpoint) }
+        // The stable lock inode is deliberately retained after releasing flock.
+        Darwin.close(lockFD)
+    }
+    signal(SIGTERM) { _ in brokerStopping = 1 }
+    signal(SIGINT) { _ in brokerStopping = 1 }
+    try broker(listener)
+}
 
 func boundedRead(_ fd: Int32, _ count: Int, _ deadline: TimeInterval) throws -> Data {
     var data = Data()
@@ -483,22 +576,18 @@ func broker(_ listener: Int32) throws {
     // and quiescence. No in-flight start can cross a successful idle quiesce.
     var workers = Set<pid_t>()
     var quiesced = false
-    var lastActivity = ProcessInfo.processInfo.systemUptime
     var length: UInt32 = 4096
     var executableBytes = [CChar](repeating: 0, count: Int(length))
     try require(_NSGetExecutablePath(&executableBytes, &length) == 0)
     let executable = URL(fileURLWithPath: String(cString: executableBytes)).resolvingSymlinksInPath().path
     var identity = stat()
     try require(stat(executable, &identity) == 0 && identity.st_mode & S_IFMT == S_IFREG)
-    while true {
+    while brokerStopping == 0 {
         for pid in workers {
             let result = waitpid(pid, nil, WNOHANG)
             if result == pid { workers.remove(pid) }
             else { try require(result == 0) }
         }
-        // Quiescence is a held exclusion until bootout or explicit resume.
-        // Exiting while quiesced would let socket activation clear that state.
-        if !quiesced && workers.isEmpty && ProcessInfo.processInfo.systemUptime - lastActivity >= 30 { return }
         var ready = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
         let observed = poll(&ready, 1, 100)
         if observed < 0 && errno == EINTR { continue }
@@ -506,13 +595,12 @@ func broker(_ listener: Int32) throws {
         if observed == 0 { continue }
         let client = accept(listener, nil, nil)
         try require(client >= 0)
-        lastActivity = ProcessInfo.processInfo.systemUptime
         do {
             defer { Darwin.close(client) }
             var timeout = timeval(tv_sec: 1, tv_usec: 0)
             setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
             var uid: uid_t = 0, gid: gid_t = 0
-            try require(getpeereid(client, &uid, &gid) == 0 && uid == getuid())
+            try require(getpeereid(client, &uid, &gid) == 0 && sameUser(uid))
             let deadline = ProcessInfo.processInfo.systemUptime + 1
             let size = integer(try boundedRead(client, 4, deadline), 0)
             try require(size >= 5 && size <= 256)
@@ -560,18 +648,14 @@ func broker(_ listener: Int32) throws {
 func run() throws {
     let args = CommandLine.arguments
     #if FENRIC_TEST_LOOPBACK
-    if args.count == 3 && args[1] == "--test-broker-fd" {
-        guard let descriptor = Int32(args[2]) else { throw Failure.refused }
-        try broker(descriptor)
+    if args.count == 3 && args[1] == "--test-peer-uid" {
+        guard let uid = uid_t(args[2]) else { throw Failure.refused }
+        try require(sameUser(uid))
         return
     }
     #endif
-    if args.count == 2 && args[1] == "--launchd" {
-        var descriptors: UnsafeMutablePointer<Int32>? = nil
-        var count = 0
-        try require(activateSocket("Control", &descriptors, &count) == 0 && count == 1)
-        defer { free(descriptors) }
-        try broker(descriptors![0])
+    if args.count == 3 && args[1] == "--launchd" {
+        try residentBroker(args[2])
     } else if args.count == 4 && args[1] == "--worker" {
         try require(args[2] == "3")
         try runDialog(3, args[3])

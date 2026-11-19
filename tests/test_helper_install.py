@@ -21,9 +21,11 @@ class System:
     def __init__(self):
         self.calls = []
         self.registered = False
+        self.running = False
         self.mismatch = False
         self.query_error = False
         self.bootstrap_fail = False
+        self.startup_refusal = False
         self.bootout_fail = False
         self.bootout_unknown = False
         self.signature_fail = False
@@ -33,7 +35,7 @@ class System:
 
     def run(self, args, **options):
         self.calls.append(args)
-        assert options["timeout"] == 10 and options["stdin"] is not None
+        assert 0 < options["timeout"] <= 10 and options["stdin"] is not None
         result = SimpleNamespace(returncode=0, stdout="", stderr="")
         if args[0] == "/usr/bin/codesign":
             assert args[1] in ("--verify", "-d")
@@ -45,7 +47,12 @@ class System:
                     f'designated => identifier "{installer.LABEL}" and anchor apple generic\n'
                 )
             return result
-        assert args[0] == "/bin/launchctl" and args[1] in ("print", "bootstrap", "bootout")
+        assert args[0] == "/bin/launchctl" and args[1] in (
+            "print",
+            "bootstrap",
+            "bootout",
+            "kickstart",
+        )
         assert args[2].startswith("gui/") and "system" not in args
         if args[1] == "print":
             if self.query_error:
@@ -54,35 +61,42 @@ class System:
                 result.returncode, result.stderr = 113, "Could not find service"
             else:
                 program = "/foreign/program" if self.mismatch else self.program
+                arguments = getattr(self, "arguments", [program, "--launchd", self.socket])
+                argument_text = "".join("  " + value + "\n" for value in arguments)
                 result.stdout = (
-                    f'{args[2]} = {{\n program = {program}\n sockets = {{\n  "Control" = {{\n'
-                    f"   type = stream\n   path = {self.socket}\n   mode = 600\n"
-                    "   owner uid = 501\n   group id = 20\n   sockets = {\n"
-                    "    29 (no bytes to read)\n   }\n   active = 0\n   passive = 1\n  }\n }\n}"
+                    f"{args[2]} = {{\n state = {'running' if self.running else 'not running'}\n"
+                    f" program = {program}\n arguments = {{\n{argument_text} }}\n}}"
                 )
         elif args[1] == "bootstrap":
             if self.bootstrap_fail:
                 result.returncode = 5
             else:
-                self.registered = True
+                self.registered = self.running = True
+                if self.startup_refusal:
+                    self.running = False
                 definition = plistlib.loads(Path(args[3]).read_bytes())
                 self.program = definition["ProgramArguments"][0]
-                self.socket = definition["Sockets"]["Control"]["SockPathName"]
-                assert not any(
-                    key in definition for key in ("KeepAlive", "RunAtLoad", "AbandonProcessGroup")
-                )
-                assert definition["Sockets"]["Control"]["SockPathMode"] == 0o600
+                self.arguments = definition["ProgramArguments"]
+                self.socket = self.arguments[2]
+                assert self.arguments == [self.program, "--launchd", self.socket]
+                assert definition["RunAtLoad"] is True
+                assert definition["KeepAlive"] == {"Crashed": True}
+                assert "Sockets" not in definition and "AbandonProcessGroup" not in definition
+        elif args[1] == "kickstart":
+            assert "-k" not in args and len(args) == 3
+            self.running = True
         elif self.bootout_fail:
             result.returncode = 5
         elif self.bootout_unknown:
             self.query_error = True
         else:
-            self.registered = False
+            self.registered = self.running = False
         return result
 
-    def control(self, endpoint, operation):
+    def control(self, endpoint, operation, *, timeout=2):
         assert operation in ("status", "quiesce", "resume")
-        if not self.responsive:
+        assert 0 < timeout <= 4
+        if not self.responsive or not self.running:
             raise OSError("unavailable is not idle")
         if operation == "quiesce":
             if self.workers:
@@ -259,21 +273,20 @@ def test_directory_members_count_toward_incremental_inventory_bound(setup):
     assert not owner.state.exists() and system.calls == []
 
 
-def test_nested_launchctl_socket_diagnostics_and_opaque_environment(setup):
+def test_exact_launchctl_arguments_and_opaque_environment(setup):
     owner, _, system = setup
-    system.registered = True
+    system.registered = system.running = True
     system.program, system.socket = str(owner.app / installer.EXECUTABLE), str(owner.socket)
     observed = system.run(["/bin/launchctl", "print", owner.service], timeout=10, stdin=-3).stdout
-    assert "29 (no bytes to read)" in observed
-    # These are synthetic strings, never an actual process environment. Nested
-    # keys cannot become registration evidence or duplicate direct job fields.
     opaque = (
         " inherited environment = {\n  program = /foreign/program\n"
-        '  sockets = {\n   "Control" = {\n    path = /foreign/socket\n   }\n  }\n }\n'
+        "  arguments = {\n   /foreign/program\n  }\n }\n"
+        ' sockets = {\n  "Control" = {\n   path = /old/socket\n'
+        "   sockets = {\n    29 (no bytes to read)\n   }\n  }\n }\n"
     )
-    text = observed.replace(" sockets = {", opaque + " sockets = {", 1)
+    text = observed.replace(" arguments = {", opaque + " arguments = {", 1)
     owner.run = lambda *a, **k: SimpleNamespace(returncode=0, stdout=text, stderr="")
-    assert owner.registered() == {"present": True, "matching": True}
+    assert owner.registered() == {"present": True, "matching": True, "running": True}
     text = text.replace(" program = " + system.program + "\n", "", 1)
     assert owner.registered()["present"] is None
 
@@ -283,46 +296,165 @@ def test_nested_launchctl_socket_diagnostics_and_opaque_environment(setup):
     [
         "duplicate-program",
         "duplicate-program-block",
-        "duplicate-path",
-        "duplicate-control",
-        "duplicate-sockets",
+        "duplicate-arguments",
+        "scalar-arguments",
+        "missing-arguments",
+        "nested-arguments",
         "foreign-header",
         "unbalanced",
-        "missing-path",
         "oversized",
     ],
 )
 def test_registration_parser_refuses_ambiguous_or_unknown_shapes(setup, mutation):
     owner, _, system = setup
-    system.registered = True
+    system.registered = system.running = True
     system.program, system.socket = str(owner.app / installer.EXECUTABLE), str(owner.socket)
     text = system.run(["/bin/launchctl", "print", owner.service], timeout=10, stdin=-3).stdout
     if mutation == "duplicate-program":
         text = text.replace(" program = ", f" program = {system.program}\n program = ", 1)
     elif mutation == "duplicate-program-block":
         text = text.replace(" program = ", " program = {\n }\n program = ", 1)
-    elif mutation == "duplicate-path":
-        text = text.replace("   path = ", f"   path = {system.socket}\n   path = ", 1)
-    elif mutation == "duplicate-control":
-        text = text.replace('  "Control" = {', '  "Control" = {\n  }\n  "Control" = {', 1)
-    elif mutation == "duplicate-sockets":
-        text = text.replace(" sockets = {", " sockets = {\n }\n sockets = {", 1)
+    elif mutation == "duplicate-arguments":
+        text = text.replace(" arguments = {", " arguments = {\n }\n arguments = {", 1)
+    elif mutation == "scalar-arguments":
+        text = text.replace(" arguments = {", " arguments = invalid\n arguments = {", 1)
+    elif mutation == "missing-arguments":
+        text = text.replace(" arguments = {", " unrelated = {", 1)
+    elif mutation == "nested-arguments":
+        text = text.replace("  --launchd", "  unknown = {\n  }\n  --launchd", 1)
     elif mutation == "foreign-header":
         text = text.replace(owner.service, "gui/999/unowned", 1)
     elif mutation == "unbalanced":
-        text = text.replace("   }\n", "", 1)
-    elif mutation == "missing-path":
-        text = text.replace(f"   path = {system.socket}\n", "", 1)
+        text = text.replace(" }\n", "", 1)
     else:
         text += "x" * (1 << 20)
     owner.run = lambda *a, **k: SimpleNamespace(returncode=0, stdout=text, stderr="")
     assert owner.registered() == {"present": None, "error": "registration-shape-unrecognized"}
 
 
-@pytest.mark.parametrize("field", ["program", "socket"])
-def test_nested_registration_reports_foreign_binding_without_matching(setup, field):
+@pytest.mark.parametrize("mutation", ["program", "socket", "order", "extra", "old-activation"])
+def test_registration_requires_exact_ordered_arguments_and_program(setup, mutation):
     owner, _, system = setup
-    system.registered = True
+    system.registered = system.running = True
     system.program, system.socket = str(owner.app / installer.EXECUTABLE), str(owner.socket)
-    setattr(system, field, "/foreign/target")
-    assert owner.registered() == {"present": True, "matching": False}
+    system.arguments = owner.arguments()
+    if mutation == "program":
+        system.program = "/foreign/program"
+    elif mutation == "socket":
+        system.arguments[2] = "/foreign/socket"
+    elif mutation == "order":
+        system.arguments = [system.arguments[0], system.arguments[2], system.arguments[1]]
+    elif mutation == "extra":
+        system.arguments.append("extra")
+    else:
+        system.arguments.pop()
+    assert owner.registered() == {"present": True, "matching": False, "running": True}
+
+
+def test_stopped_owned_job_retry_has_one_nonforce_kickstart(setup, monkeypatch):
+    owner, source, system = setup
+    monkeypatch.setattr(installer, "STARTUP_SECONDS", 0.05)
+    system.startup_refusal = True
+    with pytest.raises(installer.Refused, match="deadline"):
+        owner.install(source, TEAM)
+    assert owner.read_receipt()["phase"] == "files-ready"
+    assert system.registered and not system.running
+    assert not any(call[1] == "kickstart" for call in system.calls)
+    system.startup_refusal = False
+    assert owner.install(source, TEAM)["state"] == "installed"
+    starts = [call for call in system.calls if call[1] == "kickstart"]
+    assert starts == [["/bin/launchctl", "kickstart", owner.service]]
+
+
+def test_ready_pid_without_control_does_not_succeed_or_reset_deadline(setup, monkeypatch):
+    owner, source, system = setup
+    monkeypatch.setattr(installer, "STARTUP_SECONDS", 0.05)
+    system.responsive = False
+    with pytest.raises(installer.Refused, match="deadline"):
+        owner.install(source, TEAM)
+    assert system.registered and system.running
+    assert owner.read_receipt()["phase"] == "files-ready"
+    assert not any(call[1] == "kickstart" for call in system.calls)
+    with pytest.raises(installer.Refused, match="deadline"):
+        owner.install(source, TEAM)
+    assert not any(call[1] == "kickstart" for call in system.calls)
+
+
+def test_explicit_stopped_retry_does_not_loop_start_or_refresh_budget(setup, monkeypatch):
+    owner, source, system = setup
+    owner.install(source, TEAM)
+    system.running = system.responsive = False
+    monkeypatch.setattr(installer, "STARTUP_SECONDS", 0.05)
+    with pytest.raises(installer.Refused, match="deadline"):
+        owner.install(source, TEAM)
+    assert sum(call[1] == "kickstart" for call in system.calls) == 1
+    assert owner.status()["state"] == "partial"
+
+
+def test_owned_lock_inventory_checks_type_mode_and_link_count(setup):
+    owner, source, system = setup
+    owner.install(source, TEAM)
+    lock = owner.state / "broker.lock"
+    lock.write_bytes(b"")
+    lock.chmod(0o600)
+    assert owner.status()["state"] == "installed"
+    lock.chmod(0o644)
+    assert owner.status()["state"] == "partial"
+    lock.chmod(0o600)
+    alias = owner.home / "unowned-lock-alias"
+    os.link(lock, alias)
+    assert owner.status()["state"] == "partial"
+
+
+@pytest.mark.parametrize("connect_seconds", [0.6, 1.1])
+def test_control_send_uses_budget_remaining_after_connect_and_peer_check(
+    setup, monkeypatch, connect_seconds
+):
+    owner, _, _ = setup
+    clock = [100.0]
+    monkeypatch.setattr(installer.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(installer, "private", lambda *a: None)
+
+    class Stream:
+        timeouts = []
+        sent = False
+        closed = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.closed = True
+
+        def settimeout(self, value):
+            self.timeouts.append(value)
+
+        def connect(self, endpoint):
+            assert endpoint == str(owner.socket)
+            clock[0] += connect_seconds
+
+        def fileno(self):
+            return 7
+
+        def sendall(self, data):
+            self.sent = True
+            assert self.timeouts[-1] == pytest.approx(0.25)
+            raise TimeoutError("synthetic backpressured send exhausted remaining budget")
+
+    stream = Stream()
+    monkeypatch.setattr(installer.socket, "socket", lambda *a: stream)
+
+    def peer(descriptor, uid, gid):
+        installer.ctypes.cast(uid, installer.ctypes.POINTER(installer.ctypes.c_uint))[0] = (
+            os.getuid()
+        )
+        clock[0] += 0.15
+        return 0
+
+    monkeypatch.setattr(installer.ctypes, "CDLL", lambda *a: SimpleNamespace(getpeereid=peer))
+    expected = TimeoutError if connect_seconds < 1 else installer.Refused
+    with pytest.raises(expected):
+        installer.service_control(owner.socket, "status", timeout=1)
+    assert stream.timeouts[0] == 1
+    assert stream.sent is (connect_seconds < 1)
+    assert stream.closed

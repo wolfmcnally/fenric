@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import http.client
 import json
 import os
@@ -15,6 +16,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -963,20 +965,24 @@ def broker_service(executable):
         endpoint = Path(directory) / "control"
         binary = Path(directory) / "helper"
         shutil.copy2(executable, binary)
-        listener = socket.socket(socket.AF_UNIX)
-        listener.bind(str(endpoint))
-        os.chmod(endpoint, 0o600)
-        listener.listen(16)
         marker = Path(directory) / "unrelated-descriptor"
         marker.write_text("synthetic inherited descriptor")
         unrelated = os.open(marker, os.O_RDONLY)
         child = subprocess.Popen(
-            [binary, "--test-broker-fd", str(listener.fileno())],
-            pass_fds=(listener.fileno(), unrelated),
+            [binary, "--launchd", str(endpoint)],
+            pass_fds=(unrelated,),
             start_new_session=True,
         )
         try:
-            wait_for(lambda: service_control(endpoint, "status")["workers"] == 0)
+
+            def ready():
+                assert child.poll() is None, "resident broker exited during startup"
+                try:
+                    return service_control(endpoint, "status")["workers"] == 0
+                except (OSError, ValueError):
+                    return False
+
+            wait_for(ready)
             yield endpoint, binary, child
             if child.poll() is None:
                 wait_for(lambda: service_control(endpoint, "status")["workers"] == 0)
@@ -988,7 +994,6 @@ def broker_service(executable):
             if child.poll() is None:
                 os.killpg(child.pid, 15)
                 child.wait(timeout=2)
-            listener.close()
             os.close(unrelated)
 
 
@@ -1025,6 +1030,7 @@ def test_service_worker_ownership_reaping_and_atomic_idle_quiesce(broker_service
             check=True,
         )
         assert "unrelated-descriptor" not in descriptors.stdout
+        assert "broker.lock" not in descriptors.stdout
         with pytest.raises((OSError, ValueError)):
             service_control(endpoint, "quiesce")
         assert not service_control(endpoint, "status")["quiesced"]
@@ -1192,42 +1198,207 @@ def test_socket_selection_requires_explicit_helper(page, monkeypatch):
         instance.close()
 
 
-def test_service_idle_exit_waits_for_unreaped_workers(broker_service, page):
-    endpoint, binary, broker = broker_service
-    transport = HelperTransport(
-        page,
-        Session(3600, lambda v: v, lambda v: "ok"),
-        "127.0.0.1",
-        executable=binary,
-        service_socket=endpoint,
-    )
-    assert transport.bound_address == "127.0.0.1"
-    try:
-        # Exercise the actual production 30-second idle policy, with no test
-        # override. A live worker prevents exit after the idle interval.
-        with pytest.raises(subprocess.TimeoutExpired):
-            broker.wait(timeout=30.5)
-        assert exchange(transport)[0] == 200
-    finally:
-        transport.close()
-    assert broker.wait(timeout=2) == 0
+def test_resident_broker_idle_pid_cpu_rss_and_no_tcp(broker_service):
+    endpoint, _, broker = broker_service
 
-
-def test_service_quiescence_survives_the_idle_interval(broker_service, page):
-    endpoint, binary, broker = broker_service
-    assert service_control(endpoint, "quiesce") == {"quiesced": True, "workers": 0}
-    # A real idle interval must not retire the exclusion and permit launchd
-    # activation of a fresh accepting broker before the owner can bootout.
-    with pytest.raises(subprocess.TimeoutExpired):
-        broker.wait(timeout=30.5)
-    assert service_control(endpoint, "status") == {"quiesced": True, "workers": 0}
-    with pytest.raises(RuntimeError):
-        HelperTransport(
-            page,
-            Session(3600, lambda v: v, lambda v: "ok"),
-            "127.0.0.1",
-            executable=binary,
-            service_socket=endpoint,
-            setup_seconds=0.2,
+    def measurement():
+        result = subprocess.run(
+            ["/bin/ps", "-o", "pid=,rss=,time=", "-p", str(broker.pid)],
+            capture_output=True,
+            text=True,
+            check=True,
         )
-    assert service_control(endpoint, "resume") == {"quiesced": False, "workers": 0}
+        pid, rss, cpu = result.stdout.split()
+        parts = [float(value) for value in cpu.split(":")]
+        seconds = sum(value * 60**index for index, value in enumerate(reversed(parts)))
+        return int(pid), int(rss), seconds
+
+    before = measurement()
+    time.sleep(3)
+    after = measurement()
+    assert broker.poll() is None and before[0] == after[0] == broker.pid
+    assert before[1] > 0 and after[1] > 0 and after[2] >= before[2]
+    assert service_control(endpoint, "status") == {"quiesced": False, "workers": 0}
+    children = subprocess.run(["/usr/bin/pgrep", "-P", str(broker.pid)], capture_output=True)
+    assert children.returncode == 1 and not children.stdout
+    sockets = subprocess.run(
+        [shutil.which("lsof"), "-a", "-p", str(broker.pid), "-iTCP"], capture_output=True
+    )
+    assert sockets.returncode == 1 and not sockets.stdout
+    print(
+        json.dumps(
+            {
+                "resident_idle_seconds": 3,
+                "cpu_seconds_delta": after[2] - before[2],
+                "rss_kib_before": before[1],
+                "rss_kib_after": after[1],
+            }
+        )
+    )
+
+
+@contextmanager
+def resident_process(binary, endpoint):
+    child = subprocess.Popen([binary, "--launchd", str(endpoint)], start_new_session=True)
+    try:
+
+        def ready():
+            assert child.poll() is None, "resident startup refused"
+            try:
+                return service_control(endpoint, "status")["workers"] == 0
+            except (OSError, ValueError):
+                return False
+
+        wait_for(ready)
+        yield child
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            assert child.wait(timeout=2) == 0
+
+
+@pytest.mark.parametrize(
+    "conflict",
+    [
+        "regular",
+        "symlink",
+        "wrong-mode",
+        "live",
+        "parent-mode",
+        "lock-mode",
+        "lock-symlink",
+        "lock-fifo",
+        "lock-hardlink",
+    ],
+)
+def test_resident_refuses_conflicting_endpoint_or_lock_without_mutation(executable, conflict):
+    with tempfile.TemporaryDirectory(prefix="fenric-refusal-", dir="/tmp") as directory:
+        parent = Path(directory)
+        endpoint, lock = parent / "control", parent / "broker.lock"
+        listener = None
+        if conflict == "regular":
+            endpoint.write_bytes(b"unowned regular bytes")
+        elif conflict == "symlink":
+            (parent / "target").write_bytes(b"retained")
+            endpoint.symlink_to(parent / "target")
+        elif conflict in ("wrong-mode", "live"):
+            listener = socket.socket(socket.AF_UNIX)
+            listener.bind(str(endpoint))
+            os.chmod(endpoint, 0o644 if conflict == "wrong-mode" else 0o600)
+            if conflict == "live":
+                listener.listen(1)
+        elif conflict == "parent-mode":
+            parent.chmod(0o755)
+        elif conflict == "lock-mode":
+            lock.write_bytes(b"retained lock")
+            lock.chmod(0o644)
+        elif conflict == "lock-symlink":
+            (parent / "target").write_bytes(b"retained")
+            lock.symlink_to(parent / "target")
+        elif conflict == "lock-fifo":
+            os.mkfifo(lock, 0o600)
+        else:
+            (parent / "target").write_bytes(b"retained")
+            (parent / "target").chmod(0o600)
+            os.link(parent / "target", lock)
+        prior = {
+            item.name: (item.lstat().st_ino, item.lstat().st_mode) for item in parent.iterdir()
+        }
+        try:
+            result = subprocess.run(
+                [executable, "--launchd", str(endpoint)], capture_output=True, timeout=2
+            )
+            assert result.returncode == 1  # Ordinary refusal, never a crash/restart signal.
+            for name, identity in prior.items():
+                actual = parent / name
+                assert (actual.lstat().st_ino, actual.lstat().st_mode) == identity
+            if conflict == "regular":
+                assert endpoint.read_bytes() == b"unowned regular bytes"
+        finally:
+            parent.chmod(0o700)
+            if listener is not None:
+                listener.close()
+
+
+def test_resident_recovers_only_stale_socket_and_retains_lock(executable):
+    with tempfile.TemporaryDirectory(prefix="fenric-stale-", dir="/tmp") as directory:
+        endpoint = Path(directory) / "control"
+        with socket.socket(socket.AF_UNIX) as stale:
+            stale.bind(str(endpoint))
+        os.chmod(endpoint, 0o600)
+        with resident_process(executable, endpoint):
+            assert service_control(endpoint, "status")["workers"] == 0
+            lock = endpoint.parent / "broker.lock"
+            identity = lock.stat().st_ino
+            assert endpoint.stat().st_mode & 0o777 == 0o600
+        assert not endpoint.exists() and lock.stat().st_ino == identity
+        with resident_process(executable, endpoint):
+            assert lock.stat().st_ino == identity
+
+
+def test_resident_lifetime_lock_and_inode_only_cleanup(broker_service):
+    endpoint, binary, broker = broker_service
+    original = endpoint.stat().st_ino
+    lock = endpoint.parent / "broker.lock"
+    lock_identity = lock.stat().st_ino
+    refused = subprocess.run([binary, "--launchd", str(endpoint)], capture_output=True, timeout=2)
+    assert refused.returncode == 1 and endpoint.stat().st_ino == original
+    assert service_control(endpoint, "status")["workers"] == 0
+    endpoint.unlink()
+    with socket.socket(socket.AF_UNIX) as replacement:
+        replacement.bind(str(endpoint))
+        os.chmod(endpoint, 0o600)
+        replacement.listen(1)
+        replaced = endpoint.stat().st_ino
+        broker.terminate()
+        assert broker.wait(timeout=2) == 0
+        assert endpoint.stat().st_ino == replaced
+    assert lock.stat().st_ino == lock_identity
+
+
+@pytest.mark.parametrize("observed", [0, os.getuid() + 1])
+def test_nonmatching_client_and_server_uid_observations_are_refused(
+    executable, monkeypatch, observed
+):
+    # Policy/observation fixtures do not create privileged or other-user peers.
+    # Real same-UID bidirectional sockets are covered by all resident starts.
+    from fenric.remote_helper import _peer
+
+    client = subprocess.run(
+        [executable, "--test-peer-uid", str(observed)], capture_output=True, timeout=2
+    )
+    assert client.returncode == 1
+
+    def getpeereid(descriptor, uid, gid):
+        ctypes.cast(uid, ctypes.POINTER(ctypes.c_uint))[0] = observed
+        return 0
+
+    monkeypatch.setattr(ctypes, "CDLL", lambda *a, **k: SimpleNamespace(getpeereid=getpeereid))
+    first, second = socket.socketpair()
+    try:
+        with pytest.raises(ValueError, match="peer refused"):
+            _peer(first)
+    finally:
+        first.close()
+        second.close()
+
+
+@pytest.mark.parametrize("member", ["parent", "socket"])
+def test_service_rejects_wrong_owner_metadata_observation(monkeypatch, member):
+    from fenric.remote_helper import _service_connect
+
+    with tempfile.TemporaryDirectory(prefix="fenric-owner-", dir="/tmp") as directory:
+        endpoint = Path(directory) / "control"
+        with socket.socket(socket.AF_UNIX) as selected:
+            selected.bind(str(endpoint))
+        os.chmod(endpoint, 0o600)
+        target = endpoint.parent if member == "parent" else endpoint
+        original = Path.lstat
+
+        def wrong_owner(item):
+            info = original(item)
+            return SimpleNamespace(st_mode=info.st_mode, st_uid=0) if item == target else info
+
+        monkeypatch.setattr(Path, "lstat", wrong_owner)
+        with pytest.raises(ValueError, match="invalid helper socket"):
+            _service_connect(endpoint, 0.1)

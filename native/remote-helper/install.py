@@ -20,11 +20,13 @@ import stat
 import struct
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
 LABEL = "com.wolfmcnally.fenric.helper"
 EXECUTABLE = "Contents/MacOS/FenricHelper"
+STARTUP_SECONDS = 4.0
 
 
 class Refused(RuntimeError):
@@ -70,8 +72,8 @@ def private(path: Path, kind, mode: int) -> None:
         raise Refused("owned path verification failed")
 
 
-def registration_values(text: str, subject: str) -> tuple[str, str]:
-    """Extract only direct job/Control fields; nested diagnostics stay opaque."""
+def registration_values(text: str, subject: str) -> tuple[str, list[str], bool | None]:
+    """Extract exact job/program/ordered arguments; unrelated blocks stay opaque."""
     if len(text.encode()) > 1 << 20:
         raise ValueError
     lines = text.splitlines()
@@ -117,51 +119,51 @@ def registration_values(text: str, subject: str) -> tuple[str, str]:
     first = next((index for index, line in enumerate(lines) if line.strip()), None)
     if first is None:
         raise ValueError
-    if lines[first].strip().endswith(" = {"):
-        if lines[first].strip() != subject + " = {":
-            raise ValueError
-        end = closing(first, len(lines))
-        if any(line.strip() for line in lines[end + 1 :]):
-            raise ValueError
-        root = children(first + 1, end, indentation(lines[first]))
-    else:
-        root = children(first, len(lines))  # Retain the previously accepted bare diagnostic form.
-    programs, socket_blocks = [], []
+    if lines[first].strip() != subject + " = {":
+        raise ValueError
+    end = closing(first, len(lines))
+    if any(line.strip() for line in lines[end + 1 :]):
+        raise ValueError
+    root = children(first + 1, end, indentation(lines[first]))
+    programs, argument_blocks, states = [], [], []
     for value, start, end, prefix in root:
         if value == "program" and start is not None:
             raise ValueError
         if value.startswith("program = ") and start is None:
             programs.append(value[len("program = ") :])
-        elif value == "sockets" and start is not None:
-            socket_blocks.append((start, end, prefix))
-    if len(programs) != 1 or len(socket_blocks) != 1:
+        elif value == "arguments" and start is not None:
+            argument_blocks.append((start, end, prefix))
+        elif value.startswith("arguments = "):
+            raise ValueError
+        elif value.startswith("state = ") and start is None:
+            states.append(value[len("state = ") :])
+    if len(programs) != 1 or len(argument_blocks) != 1 or len(states) > 1:
         raise ValueError
-    controls = [
-        (start, end, prefix)
-        for value, start, end, prefix in children(*socket_blocks[0])
-        if value == "Control" and start is not None
-    ]
-    if len(controls) != 1:
+    arguments = []
+    for value, start, _, _ in children(*argument_blocks[0]):
+        if start is not None:
+            raise ValueError
+        arguments.append(value)
+    if not arguments:
         raise ValueError
-    paths = [
-        match[1]
-        for value, start, _, _ in children(*controls[0])
-        if start is None and (match := re.fullmatch(r"(?:path|SockPathName) = (.+)", value))
-    ]
-    if len(paths) != 1:
-        raise ValueError
-    return programs[0], paths[0]
+    running = None
+    if states == ["running"]:
+        running = True
+    elif states == ["not running"]:
+        running = False
+    return programs[0], arguments, running
 
 
-def service_control(endpoint: Path, operation: str) -> dict:
+def service_control(endpoint: Path, operation: str, *, timeout: float = 2) -> dict:
     """Standalone stdlib client for the three closed lifecycle operations."""
     private(endpoint.parent, stat.S_ISDIR, 0o700)
     private(endpoint, stat.S_ISSOCK, 0o600)
     nonce = secrets.token_hex(32).encode()
     tag = {"status": 31, "quiesce": 32, "resume": 33}[operation]
     body = struct.pack("!BI", tag, 0) + struct.pack("!I", 1) + b"1" + struct.pack("!I", 64) + nonce
+    deadline = time.monotonic() + timeout
     with socket.socket(socket.AF_UNIX) as stream:
-        stream.settimeout(2)
+        stream.settimeout(max(0.001, deadline - time.monotonic()))
         stream.connect(str(endpoint))
         uid, gid = ctypes.c_uint(), ctypes.c_uint()
         if (
@@ -169,11 +171,19 @@ def service_control(endpoint: Path, operation: str) -> dict:
             or uid.value != os.getuid()
         ):
             raise Refused("service peer refused")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise Refused("service startup deadline expired")
+        stream.settimeout(remaining)
         stream.sendall(struct.pack("!I", len(body)) + body)
 
         def exact(count):
             data = b""
             while len(data) < count:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Refused("service startup deadline expired")
+                stream.settimeout(remaining)
                 chunk = stream.recv(count - len(data))
                 if not chunk:
                     raise Refused("service unavailable or busy")
@@ -224,13 +234,16 @@ class Installer:
         if len(os.fsencode(self.socket)) > 103:
             raise Refused("service socket path exceeds platform bound")
 
-    def command(self, *args: str):
+    def command(self, *args: str, deadline: float | None = None):
+        remaining = 10 if deadline is None else deadline - time.monotonic()
+        if remaining <= 0:
+            raise Refused("service startup deadline expired")
         return self.run(
             list(args),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=min(10, remaining),
             check=False,
         )
 
@@ -276,21 +289,19 @@ class Installer:
         return plistlib.dumps(
             {
                 "Label": LABEL,
-                "ProgramArguments": [str(self.app / EXECUTABLE), "--launchd"],
-                "Sockets": {
-                    "Control": {
-                        "SockPathName": str(self.socket),
-                        "SockPathMode": 0o600,
-                        "SockType": "stream",
-                    }
-                },
+                "ProgramArguments": self.arguments(),
+                "RunAtLoad": True,
+                "KeepAlive": {"Crashed": True},
                 "ProcessType": "Background",
             },
             sort_keys=True,
         )
 
-    def registered(self) -> dict:
-        result = self.command("/bin/launchctl", "print", self.service)
+    def arguments(self) -> list[str]:
+        return [str(self.app / EXECUTABLE), "--launchd", str(self.socket)]
+
+    def registered(self, *, deadline: float | None = None) -> dict:
+        result = self.command("/bin/launchctl", "print", self.service, deadline=deadline)
         if result.returncode:
             if "Could not find service" in result.stderr:
                 return {"present": False}
@@ -298,12 +309,13 @@ class Installer:
         # launchctl print is diagnostic text. Unknown shapes are errors, never
         # proof of absence or of our registered program/socket.
         try:
-            program, endpoint = registration_values(result.stdout, self.service)
+            program, arguments, running = registration_values(result.stdout, self.service)
         except ValueError:
             return {"present": None, "error": "registration-shape-unrecognized"}
         return {
             "present": True,
-            "matching": program == str(self.app / EXECUTABLE) and endpoint == str(self.socket),
+            "matching": program == str(self.app / EXECUTABLE) and arguments == self.arguments(),
+            "running": running,
         }
 
     def read_receipt(self) -> dict:
@@ -347,11 +359,16 @@ class Installer:
             raise Refused("installed agent changed")
         if self.signature(self.app, receipt["team"]) != receipt["signature"]:
             raise Refused("installed signature changed")
-        allowed = {"receipt.json", "control"}
+        allowed = {"receipt.json", "control", "broker.lock"}
         if any(entry.name not in allowed for entry in self.state.iterdir()):
             raise Refused("unrecognized state contents")
         if os.path.lexists(self.socket):
             private(self.socket, stat.S_ISSOCK, 0o600)
+        lock = self.state / "broker.lock"
+        if os.path.lexists(lock):
+            private(lock, stat.S_ISREG, 0o600)
+            if lock.stat().st_nlink != 1:
+                raise Refused("unsupported lock identity")
 
     def status(self) -> dict:
         registered = self.registered()
@@ -392,7 +409,8 @@ class Installer:
         source = source.resolve(strict=True)
         signature = self.signature(source, team)
         desired = snapshot(source)
-        if os.path.lexists(self.state):
+        existing = os.path.lexists(self.state)
+        if existing:
             receipt = self.read_receipt()
             if receipt.get("app") != desired or receipt.get("signature") != signature:
                 raise Refused("different bytes require idle uninstall before installation")
@@ -428,18 +446,53 @@ class Installer:
             self.verify_disk(receipt)
             receipt["phase"] = "files-ready"
             self.write_receipt(receipt)
-        registered = self.registered()
+        deadline = time.monotonic() + STARTUP_SECONDS
+        registered = self.registered(deadline=deadline)
         if registered["present"] is False:
-            bootstrapped = self.command("/bin/launchctl", "bootstrap", self.domain, str(self.plist))
+            bootstrapped = self.command(
+                "/bin/launchctl", "bootstrap", self.domain, str(self.plist), deadline=deadline
+            )
             if bootstrapped.returncode:
                 raise Refused("bootstrap failed; owned files retained for status/retry")
-            registered = self.registered()
+            registered = self.registered(deadline=deadline)
+        elif existing and registered.get("matching") and registered.get("running") is False:
+            # One explicit non-force start of a proved owned stopped job. No -k,
+            # kill, automatic retry, or fresh startup allowance is introduced.
+            started = self.command("/bin/launchctl", "kickstart", self.service, deadline=deadline)
+            if started.returncode:
+                raise Refused("owned service start failed; inspect status before retry")
         if not registered.get("matching"):
             raise Refused("agent registration unavailable or mismatched; owned files retained")
-        self.control(self.socket, "status")
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Refused("service startup deadline expired; inspect owned partial state")
+            try:
+                ready = self.control(self.socket, "status", timeout=remaining)
+                break
+            except (OSError, ValueError, Refused):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Refused(
+                        "service startup deadline expired; inspect owned partial state"
+                    ) from None
+                time.sleep(min(0.05, remaining))
+        registered = self.registered(deadline=deadline)
+        if not registered.get("matching") or time.monotonic() >= deadline:
+            raise Refused("service readiness or startup deadline unproved")
         receipt["phase"] = "installed"
         self.write_receipt(receipt)
-        return self.status()
+        if time.monotonic() >= deadline:
+            raise Refused("service startup deadline expired")
+        return {
+            "state": "installed",
+            "present": ["app", "plist", "state"],
+            "phase": "installed",
+            "disk_matching": True,
+            "registration": registered,
+            "responsive": True,
+            **ready,
+        }
 
     def resume(self) -> dict:
         receipt = self.read_receipt()
