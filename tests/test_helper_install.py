@@ -55,8 +55,10 @@ class System:
             else:
                 program = "/foreign/program" if self.mismatch else self.program
                 result.stdout = (
-                    f'program = {program}\nsockets = {{\n "Control" = {{\n'
-                    f" path = {self.socket}\n }}\n}}"
+                    f'{args[2]} = {{\n program = {program}\n sockets = {{\n  "Control" = {{\n'
+                    f"   type = stream\n   path = {self.socket}\n   mode = 600\n"
+                    "   owner uid = 501\n   group id = 20\n   sockets = {\n"
+                    "    29 (no bytes to read)\n   }\n   active = 0\n   passive = 1\n  }\n }\n}"
                 )
         elif args[1] == "bootstrap":
             if self.bootstrap_fail:
@@ -255,3 +257,72 @@ def test_directory_members_count_toward_incremental_inventory_bound(setup):
     with pytest.raises(installer.Refused, match="inventory exceeds bound"):
         installer.snapshot(source)
     assert not owner.state.exists() and system.calls == []
+
+
+def test_nested_launchctl_socket_diagnostics_and_opaque_environment(setup):
+    owner, _, system = setup
+    system.registered = True
+    system.program, system.socket = str(owner.app / installer.EXECUTABLE), str(owner.socket)
+    observed = system.run(["/bin/launchctl", "print", owner.service], timeout=10, stdin=-3).stdout
+    assert "29 (no bytes to read)" in observed
+    # These are synthetic strings, never an actual process environment. Nested
+    # keys cannot become registration evidence or duplicate direct job fields.
+    opaque = (
+        " inherited environment = {\n  program = /foreign/program\n"
+        '  sockets = {\n   "Control" = {\n    path = /foreign/socket\n   }\n  }\n }\n'
+    )
+    text = observed.replace(" sockets = {", opaque + " sockets = {", 1)
+    owner.run = lambda *a, **k: SimpleNamespace(returncode=0, stdout=text, stderr="")
+    assert owner.registered() == {"present": True, "matching": True}
+    text = text.replace(" program = " + system.program + "\n", "", 1)
+    assert owner.registered()["present"] is None
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "duplicate-program",
+        "duplicate-program-block",
+        "duplicate-path",
+        "duplicate-control",
+        "duplicate-sockets",
+        "foreign-header",
+        "unbalanced",
+        "missing-path",
+        "oversized",
+    ],
+)
+def test_registration_parser_refuses_ambiguous_or_unknown_shapes(setup, mutation):
+    owner, _, system = setup
+    system.registered = True
+    system.program, system.socket = str(owner.app / installer.EXECUTABLE), str(owner.socket)
+    text = system.run(["/bin/launchctl", "print", owner.service], timeout=10, stdin=-3).stdout
+    if mutation == "duplicate-program":
+        text = text.replace(" program = ", f" program = {system.program}\n program = ", 1)
+    elif mutation == "duplicate-program-block":
+        text = text.replace(" program = ", " program = {\n }\n program = ", 1)
+    elif mutation == "duplicate-path":
+        text = text.replace("   path = ", f"   path = {system.socket}\n   path = ", 1)
+    elif mutation == "duplicate-control":
+        text = text.replace('  "Control" = {', '  "Control" = {\n  }\n  "Control" = {', 1)
+    elif mutation == "duplicate-sockets":
+        text = text.replace(" sockets = {", " sockets = {\n }\n sockets = {", 1)
+    elif mutation == "foreign-header":
+        text = text.replace(owner.service, "gui/999/unowned", 1)
+    elif mutation == "unbalanced":
+        text = text.replace("   }\n", "", 1)
+    elif mutation == "missing-path":
+        text = text.replace(f"   path = {system.socket}\n", "", 1)
+    else:
+        text += "x" * (1 << 20)
+    owner.run = lambda *a, **k: SimpleNamespace(returncode=0, stdout=text, stderr="")
+    assert owner.registered() == {"present": None, "error": "registration-shape-unrecognized"}
+
+
+@pytest.mark.parametrize("field", ["program", "socket"])
+def test_nested_registration_reports_foreign_binding_without_matching(setup, field):
+    owner, _, system = setup
+    system.registered = True
+    system.program, system.socket = str(owner.app / installer.EXECUTABLE), str(owner.socket)
+    setattr(system, field, "/foreign/target")
+    assert owner.registered() == {"present": True, "matching": False}

@@ -70,6 +70,89 @@ def private(path: Path, kind, mode: int) -> None:
         raise Refused("owned path verification failed")
 
 
+def registration_values(text: str, subject: str) -> tuple[str, str]:
+    """Extract only direct job/Control fields; nested diagnostics stay opaque."""
+    if len(text.encode()) > 1 << 20:
+        raise ValueError
+    lines = text.splitlines()
+    if not lines or len(lines) > 16384:
+        raise ValueError
+
+    def indentation(line):
+        return line[: len(line) - len(line.lstrip(" \t"))]
+
+    def closing(start, limit):
+        prefix = indentation(lines[start])
+        for index in range(start + 1, limit):
+            if indentation(lines[index]) == prefix and lines[index].strip() == "}":
+                return index
+        raise ValueError
+
+    def children(start, end, parent_prefix=None):
+        nonempty = next((index for index in range(start, end) if lines[index].strip()), None)
+        if nonempty is None:
+            return
+        prefix = indentation(lines[nonempty])
+        if parent_prefix is not None and (
+            not prefix.startswith(parent_prefix) or len(prefix) <= len(parent_prefix)
+        ):
+            raise ValueError
+        index = start
+        while index < end:
+            line = lines[index]
+            if not line.strip():
+                index += 1
+                continue
+            if indentation(line) != prefix:
+                raise ValueError
+            value = line.strip()
+            if value.endswith(" = {"):
+                last = closing(index, end)
+                yield value[:-4].strip().strip('"'), index + 1, last, prefix
+                index = last + 1
+            else:
+                yield value, None, None, prefix
+                index += 1
+
+    first = next((index for index, line in enumerate(lines) if line.strip()), None)
+    if first is None:
+        raise ValueError
+    if lines[first].strip().endswith(" = {"):
+        if lines[first].strip() != subject + " = {":
+            raise ValueError
+        end = closing(first, len(lines))
+        if any(line.strip() for line in lines[end + 1 :]):
+            raise ValueError
+        root = children(first + 1, end, indentation(lines[first]))
+    else:
+        root = children(first, len(lines))  # Retain the previously accepted bare diagnostic form.
+    programs, socket_blocks = [], []
+    for value, start, end, prefix in root:
+        if value == "program" and start is not None:
+            raise ValueError
+        if value.startswith("program = ") and start is None:
+            programs.append(value[len("program = ") :])
+        elif value == "sockets" and start is not None:
+            socket_blocks.append((start, end, prefix))
+    if len(programs) != 1 or len(socket_blocks) != 1:
+        raise ValueError
+    controls = [
+        (start, end, prefix)
+        for value, start, end, prefix in children(*socket_blocks[0])
+        if value == "Control" and start is not None
+    ]
+    if len(controls) != 1:
+        raise ValueError
+    paths = [
+        match[1]
+        for value, start, _, _ in children(*controls[0])
+        if start is None and (match := re.fullmatch(r"(?:path|SockPathName) = (.+)", value))
+    ]
+    if len(paths) != 1:
+        raise ValueError
+    return programs[0], paths[0]
+
+
 def service_control(endpoint: Path, operation: str) -> dict:
     """Standalone stdlib client for the three closed lifecycle operations."""
     private(endpoint.parent, stat.S_ISDIR, 0o700)
@@ -214,19 +297,13 @@ class Installer:
             return {"present": None, "error": "registration-query-failed"}
         # launchctl print is diagnostic text. Unknown shapes are errors, never
         # proof of absence or of our registered program/socket.
-        programs = re.findall(r"^\s*program = (.+?)\s*$", result.stdout, re.MULTILINE)
-        controls = re.findall(r'(?s)(?:"Control"|Control)\s*=\s*\{([^{}]*)\}', result.stdout)
-        sockets = [
-            item
-            for block in controls
-            for item in re.findall(r"^\s*(?:path|SockPathName) = (.+?)\s*$", block, re.MULTILINE)
-        ]
-        if len(programs) != 1 or len(sockets) != 1:
+        try:
+            program, endpoint = registration_values(result.stdout, self.service)
+        except ValueError:
             return {"present": None, "error": "registration-shape-unrecognized"}
         return {
             "present": True,
-            "matching": programs[0] == str(self.app / EXECUTABLE)
-            and sockets[0] == str(self.socket),
+            "matching": program == str(self.app / EXECUTABLE) and endpoint == str(self.socket),
         }
 
     def read_receipt(self) -> dict:
