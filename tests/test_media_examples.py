@@ -58,7 +58,7 @@ def test_documented_capability_probe_never_opens_a_surface(tmp_path, monkeypatch
             AssertionError("capability probe attempted remote startup")
         ),
     )
-    for document in (ROOT / "docs/media.md", ROOT / "fenric/_guidance/fenric/guide.md"):
+    for document in (ROOT / "docs/media.md", ROOT / "docs/agent-examples.md"):
         list(commands(document))
         args = documented(document, ["html", "--root", "$CHECK_DIR"], tmp_path)
         capsys.readouterr()  # argparse's successful --help presentation above

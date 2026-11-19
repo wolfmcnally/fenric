@@ -32,3 +32,5 @@ A package or settings change may leave a long-running host on old imported code.
 ## Getting help
 
 Report host/platform, resolved executable, package/artifact version identity, fixed exit/status/detail and the non-secret operation being attempted. Include whether the problem is standalone collection, remote availability, authenticated receipt, native submission or effect. Exclude typed secrets, key files, settings contents and live URLs. There is no promise that changing permissions resolves an unqualified integration route. See [installation recovery](install.md) and [supported native boundaries](native-approvals.md).
+
+For an explicitly selected helper service, inspect `native/remote-helper/install.py status` through the reviewed source workflow. Busy/unresponsive is not idle; query errors and unrecognized launchd output are unproved. Failed bootout retains files and reports resume evidence. Interrupted removal exposes exact original/backup paths; do not retry blindly or delete private sockets manually. See [service recovery](helper-service.md).

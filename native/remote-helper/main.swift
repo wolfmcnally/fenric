@@ -51,10 +51,9 @@ struct Frame {
         return s
     }
 }
-func receive(_ fd: Int32) throws -> Frame {
-    let count = integer(try exact(fd, 4), 0)
+func decodeFrame(_ data: Data) throws -> Frame {
+    let count = data.count
     try require(count >= 5 && count <= frameLimit)
-    let data = try exact(fd, count)
     var fields: [Data] = []
     var offset = 5
     while offset < count {
@@ -66,6 +65,11 @@ func receive(_ fd: Int32) throws -> Frame {
         offset += size
     }
     return Frame(tag: data[0], id: UInt32(integer(data, 1)), fields: fields)
+}
+func receive(_ fd: Int32) throws -> Frame {
+    let count = integer(try exact(fd, 4), 0)
+    try require(count >= 5 && count <= frameLimit)
+    return try decodeFrame(exact(fd, count))
 }
 func sendFrame(_ fd: Int32, _ tag: UInt8, _ id: UInt32, _ fields: [Data]) throws {
     var body = Data([tag]) + number(id)
@@ -334,14 +338,12 @@ func byteRange(_ value: String, _ size: Int) -> Range<Int>? {
     return start ..< min(end, size - 1) + 1
 }
 
-func run() throws {
-    alarm(4) // Independent absolute setup lifetime, including partial control frames.
-    try require(CommandLine.arguments.count == 3)
-    let socketPath = CommandLine.arguments[1]
-    let nonce = CommandLine.arguments[2]
-    try require(nonce.utf8.count == 64 && nonce.utf8.allSatisfy {
+func validNonce(_ nonce: String) -> Bool {
+    nonce.utf8.count == 64 && nonce.utf8.allSatisfy {
         (48...57).contains($0) || (97...102).contains($0)
-    })
+    }
+}
+func directControl(_ socketPath: String) throws -> Int32 {
     var directoryInfo = stat(), socketInfo = stat()
     let directory = (socketPath as NSString).deletingLastPathComponent
     try require(lstat(directory, &directoryInfo) == 0 && directoryInfo.st_uid == getuid() &&
@@ -360,6 +362,13 @@ func run() throws {
         }
     }
     try require(connected == 0)
+    var uid: uid_t = 0, gid: gid_t = 0
+    try require(getpeereid(control, &uid, &gid) == 0 && uid == getuid())
+    return control
+}
+func runDialog(_ control: Int32, _ nonce: String) throws {
+    alarm(4)
+    try require(validNonce(nonce))
     var uid: uid_t = 0, gid: gid_t = 0
     try require(getpeereid(control, &uid, &gid) == 0 && uid == getuid())
     var setupTimeout = timeval(tv_sec: 4, tv_usec: 0)
@@ -449,6 +458,126 @@ func run() throws {
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         Thread.detachNewThread { server.handle(fd) }
+    }
+}
+@_silgen_name("launch_activate_socket")
+func activateSocket(_ name: UnsafePointer<CChar>, _ fds: UnsafeMutablePointer<UnsafeMutablePointer<Int32>?>,
+                    _ count: UnsafeMutablePointer<Int>) -> Int32
+
+func boundedRead(_ fd: Int32, _ count: Int, _ deadline: TimeInterval) throws -> Data {
+    var data = Data()
+    while data.count < count {
+        let remaining = deadline - ProcessInfo.processInfo.systemUptime
+        try require(remaining > 0)
+        var item = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        try require(poll(&item, 1, Int32(min(remaining * 1000, 1000))) > 0)
+        var buffer = [UInt8](repeating: 0, count: count - data.count)
+        let read = Darwin.read(fd, &buffer, buffer.count)
+        try require(read > 0)
+        data.append(contentsOf: buffer.prefix(read))
+    }
+    return data
+}
+func broker(_ listener: Int32) throws {
+    // A single serial boundary includes admission, spawn accounting, reaping,
+    // and quiescence. No in-flight start can cross a successful idle quiesce.
+    var workers = Set<pid_t>()
+    var quiesced = false
+    var lastActivity = ProcessInfo.processInfo.systemUptime
+    var length: UInt32 = 4096
+    var executableBytes = [CChar](repeating: 0, count: Int(length))
+    try require(_NSGetExecutablePath(&executableBytes, &length) == 0)
+    let executable = URL(fileURLWithPath: String(cString: executableBytes)).resolvingSymlinksInPath().path
+    var identity = stat()
+    try require(stat(executable, &identity) == 0 && identity.st_mode & S_IFMT == S_IFREG)
+    while true {
+        for pid in workers {
+            let result = waitpid(pid, nil, WNOHANG)
+            if result == pid { workers.remove(pid) }
+            else { try require(result == 0) }
+        }
+        // Quiescence is a held exclusion until bootout or explicit resume.
+        // Exiting while quiesced would let socket activation clear that state.
+        if !quiesced && workers.isEmpty && ProcessInfo.processInfo.systemUptime - lastActivity >= 30 { return }
+        var ready = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+        let observed = poll(&ready, 1, 100)
+        if observed < 0 && errno == EINTR { continue }
+        try require(observed >= 0)
+        if observed == 0 { continue }
+        let client = accept(listener, nil, nil)
+        try require(client >= 0)
+        lastActivity = ProcessInfo.processInfo.systemUptime
+        do {
+            defer { Darwin.close(client) }
+            var timeout = timeval(tv_sec: 1, tv_usec: 0)
+            setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+            var uid: uid_t = 0, gid: gid_t = 0
+            try require(getpeereid(client, &uid, &gid) == 0 && uid == getuid())
+            let deadline = ProcessInfo.processInfo.systemUptime + 1
+            let size = integer(try boundedRead(client, 4, deadline), 0)
+            try require(size >= 5 && size <= 256)
+            let request = try decodeFrame(boundedRead(client, size, deadline))
+            try require(request.id == 0 && request.fields.count == 2 && request.fields[0] == Data("1".utf8))
+            let nonce = try request.text(1)
+            try require(validNonce(nonce) && (30...33).contains(request.tag))
+            // Reap again immediately before the quiesce/start decision.
+            for pid in workers where waitpid(pid, nil, WNOHANG) == pid { workers.remove(pid) }
+            if request.tag == 30 {
+                try require(!quiesced && workers.count < 32)
+                var current = stat()
+                try require(stat(executable, &current) == 0 && current.st_dev == identity.st_dev &&
+                    current.st_ino == identity.st_ino && current.st_size == identity.st_size &&
+                    current.st_mtimespec.tv_sec == identity.st_mtimespec.tv_sec &&
+                    current.st_mtimespec.tv_nsec == identity.st_mtimespec.tv_nsec)
+                try sendFrame(client, 34, 0, [Data("1".utf8), Data(nonce.utf8)])
+                var actions: posix_spawn_file_actions_t? = nil
+                var attributes: posix_spawnattr_t? = nil
+                try require(posix_spawn_file_actions_init(&actions) == 0)
+                defer { posix_spawn_file_actions_destroy(&actions) }
+                try require(posix_spawnattr_init(&attributes) == 0)
+                defer { posix_spawnattr_destroy(&attributes) }
+                try require(posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT)) == 0 &&
+                    posix_spawn_file_actions_adddup2(&actions, client, 3) == 0)
+                let arguments = [executable, "--worker", "3", nonce]
+                let strings = arguments.map { strdup($0) }
+                defer { for value in strings { free(value) } }
+                var argv = strings + [nil]
+                var pid: pid_t = 0
+                let spawned = posix_spawn(&pid, executable, &actions, &attributes, &argv, environ)
+                if spawned == 0 { workers.insert(pid) }
+                // Failed spawn owns no child, and the accepted descriptor closes.
+            } else {
+                if request.tag == 32 {
+                    try require(workers.isEmpty)
+                    quiesced = true
+                } else if request.tag == 33 { quiesced = false }
+                try sendFrame(client, 35, 0, [Data("1".utf8), Data(nonce.utf8),
+                    Data((quiesced ? "1" : "0").utf8), Data(String(workers.count).utf8)])
+            }
+        } catch { /* Fixed close-only refusal; no request values or diagnostics. */ }
+    }
+}
+func run() throws {
+    let args = CommandLine.arguments
+    #if FENRIC_TEST_LOOPBACK
+    if args.count == 3 && args[1] == "--test-broker-fd" {
+        guard let descriptor = Int32(args[2]) else { throw Failure.refused }
+        try broker(descriptor)
+        return
+    }
+    #endif
+    if args.count == 2 && args[1] == "--launchd" {
+        var descriptors: UnsafeMutablePointer<Int32>? = nil
+        var count = 0
+        try require(activateSocket("Control", &descriptors, &count) == 0 && count == 1)
+        defer { free(descriptors) }
+        try broker(descriptors![0])
+    } else if args.count == 4 && args[1] == "--worker" {
+        try require(args[2] == "3")
+        try runDialog(3, args[3])
+    } else {
+        try require(args.count == 3 && validNonce(args[2]))
+        try runDialog(directControl(args[1]), args[2])
     }
 }
 signal(SIGPIPE, SIG_IGN)

@@ -12,7 +12,7 @@ fenric/_assets/remote.js
 fenric/_guidance/fenric-install/SKILL.md
 fenric/_guidance/fenric-install/guide.md
 fenric/_guidance/fenric/SKILL.md
-fenric/_guidance/fenric/guide.md
+fenric/_guidance/guide.md
 fenric/_guidance/instructions.md
 fenric/_protocol/interaction.schema.json
 fenric/_toolchain/bun.lock
@@ -69,6 +69,7 @@ assets/ts/d3-runtime.ts
 assets/ts/remote.ts
 build_assets.py
 bun.lock
+docs/agent-examples.md
 docs/api.md
 docs/commands.md
 docs/examples.md
@@ -135,6 +136,7 @@ docs/images/spec-secret-json.png
 docs/images/spec-secret-single.png
 docs/install.md
 docs/helper-design.md
+docs/helper-service.md
 docs/helper-log.md
 docs/integration.md
 docs/markdown.md
@@ -154,7 +156,7 @@ fenric/_assets/remote.js
 fenric/_guidance/fenric-install/SKILL.md
 fenric/_guidance/fenric-install/guide.md
 fenric/_guidance/fenric/SKILL.md
-fenric/_guidance/fenric/guide.md
+fenric/_guidance/guide.md
 fenric/_guidance/instructions.md
 fenric/_protocol/interaction.schema.json
 fenric/_toolchain/bun.lock
@@ -189,6 +191,7 @@ fenric/store.py
 fenric/target.py
 native/remote-helper/build.py
 native/remote-helper/main.swift
+native/remote-helper/install.py
 package-inventory.txt
 package.json
 package.py
@@ -226,6 +229,7 @@ tests/test_docs.py
 tests/test_engine.py
 tests/test_gallery.py
 tests/test_guidance.py
+tests/test_helper_install.py
 tests/test_host.py
 tests/test_interaction.py
 tests/test_lifecycle.py

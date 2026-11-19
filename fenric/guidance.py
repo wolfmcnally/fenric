@@ -354,8 +354,13 @@ def execute(args: Any) -> int:
                 (
                     Path(__file__).parent
                     / "_guidance"
-                    / ("fenric-install" if args.installer else "fenric")
-                    / name
+                    / (
+                        Path("fenric-install") / name
+                        if args.installer
+                        else Path("fenric/SKILL.md")
+                        if args.skill
+                        else Path("guide.md")
+                    )
                 ).read_text(encoding="utf-8"),
                 end="",
             )

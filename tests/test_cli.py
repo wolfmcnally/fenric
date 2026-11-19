@@ -48,7 +48,7 @@ def test_help_exits_zero_and_names_the_program(
     for args in ([], ["--skill"]):
         assert main(["guidance", "read", *args]) == 0
         read = capsys.readouterr()
-        assert read.out.startswith("---\n" if args else "# Working with people")
+        assert read.out.startswith("---\n" if args else "# Fenric at the point of use")
         assert read.err == ""
 
     def missing_resource(*args: object, **kwargs: object) -> None:

@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,7 +27,7 @@ from fenric.chrome import build_page
 from fenric.cli import main
 from fenric.engine import run
 from fenric.html_bundle import HtmlBundle, Resource, byte_range, document_policy
-from fenric.remote_helper import HelperTransport, _receive, _send
+from fenric.remote_helper import HelperTransport, _receive, _send, service_control
 from fenric.session import Session
 from fenric.spec import validate_spec
 
@@ -954,3 +955,279 @@ def test_compile_failure_removes_only_new_partial_bundle_and_never_signs(tmp_pat
     assert len(calls) == 2 and calls[0] == ["--version"]
     assert calls[1][-2:] == ["-o", str(bundle / "Contents/MacOS/FenricHelper")]
     assert not any("sign" in item or "security" in item for call in calls for item in call)
+
+
+@pytest.fixture
+def broker_service(executable):
+    with tempfile.TemporaryDirectory(prefix="fenric-broker-", dir="/tmp") as directory:
+        endpoint = Path(directory) / "control"
+        binary = Path(directory) / "helper"
+        shutil.copy2(executable, binary)
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(str(endpoint))
+        os.chmod(endpoint, 0o600)
+        listener.listen(16)
+        marker = Path(directory) / "unrelated-descriptor"
+        marker.write_text("synthetic inherited descriptor")
+        unrelated = os.open(marker, os.O_RDONLY)
+        child = subprocess.Popen(
+            [binary, "--test-broker-fd", str(listener.fileno())],
+            pass_fds=(listener.fileno(), unrelated),
+            start_new_session=True,
+        )
+        try:
+            wait_for(lambda: service_control(endpoint, "status")["workers"] == 0)
+            yield endpoint, binary, child
+            if child.poll() is None:
+                wait_for(lambda: service_control(endpoint, "status")["workers"] == 0)
+            else:
+                assert child.returncode == 0
+        finally:
+            # This disposable broker and every worker share this new group;
+            # no operator window or unrelated process can be downstream.
+            if child.poll() is None:
+                os.killpg(child.pid, 15)
+                child.wait(timeout=2)
+            listener.close()
+            os.close(unrelated)
+
+
+def test_service_worker_ownership_reaping_and_atomic_idle_quiesce(broker_service, page):
+    endpoint, binary, broker = broker_service
+    transport = HelperTransport(
+        page,
+        Session(3600, lambda v: v, lambda v: "ok"),
+        "127.0.0.1",
+        executable=binary,
+        service_socket=endpoint,
+    )
+    try:
+        assert transport.bound_address == "127.0.0.1" and transport._process is None
+        assert exchange(transport)[2] == page.html.encode()
+        status = service_control(endpoint, "status")
+        assert status == {"quiesced": False, "workers": 1}
+        witness = subprocess.run(
+            [shutil.which("lsof"), "-nP", "-iTCP:" + str(transport.port), "-sTCP:LISTEN", "-Fp"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        pid = next(int(line[1:]) for line in witness.stdout.splitlines() if line.startswith("p"))
+        assert pid != broker.pid and pid != os.getpid()
+        parent = subprocess.run(
+            ["/bin/ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, check=True
+        )
+        assert int(parent.stdout) == broker.pid
+        descriptors = subprocess.run(
+            [shutil.which("lsof"), "-a", "-p", str(pid), "-Fn"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert "unrelated-descriptor" not in descriptors.stdout
+        with pytest.raises((OSError, ValueError)):
+            service_control(endpoint, "quiesce")
+        assert not service_control(endpoint, "status")["quiesced"]
+    finally:
+        transport.close()
+    wait_for(lambda: service_control(endpoint, "status")["workers"] == 0)
+    assert service_control(endpoint, "quiesce") == {"quiesced": True, "workers": 0}
+    with pytest.raises(RuntimeError):
+        HelperTransport(
+            page,
+            Session(3600, lambda v: v, lambda v: "ok"),
+            "127.0.0.1",
+            executable=binary,
+            service_socket=endpoint,
+            setup_seconds=0.2,
+        )
+    assert service_control(endpoint, "resume") == {"quiesced": False, "workers": 0}
+    idle = subprocess.run(
+        [shutil.which("lsof"), "-a", "-p", str(broker.pid), "-iTCP", "-sTCP:LISTEN"],
+        capture_output=True,
+    )
+    assert idle.returncode == 1 and not idle.stdout
+
+
+def test_service_spawn_failure_and_malformed_client_leave_no_worker(broker_service, page):
+    endpoint, binary, _ = broker_service
+    original_mode = binary.stat().st_mode & 0o777
+    binary.chmod(0o600)
+    try:
+        with pytest.raises(RuntimeError):
+            HelperTransport(
+                page,
+                Session(3600, lambda v: v, lambda v: "ok"),
+                "127.0.0.1",
+                executable=binary,
+                service_socket=endpoint,
+                setup_seconds=0.2,
+            )
+    finally:
+        binary.chmod(original_mode)
+    assert service_control(endpoint, "status")["workers"] == 0
+
+
+def test_service_concurrent_starts_and_quiesce_share_one_boundary(broker_service, page):
+    endpoint, binary, _ = broker_service
+    barrier = threading.Barrier(5)
+    transports = []
+    guard = threading.Lock()
+
+    def start():
+        barrier.wait()
+        try:
+            value = HelperTransport(
+                page,
+                Session(3600, lambda v: v, lambda v: "ok"),
+                "127.0.0.1",
+                executable=binary,
+                service_socket=endpoint,
+            )
+            assert value.bound_address == "127.0.0.1"
+            with guard:
+                transports.append(value)
+            return True
+        except RuntimeError:
+            return False
+
+    def quiesce():
+        barrier.wait()
+        try:
+            return service_control(endpoint, "quiesce")["quiesced"]
+        except OSError:
+            return False
+
+    try:
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            starts = [pool.submit(start) for _ in range(4)]
+            stopped = pool.submit(quiesce).result(timeout=3)
+            successful = [item.result(timeout=3) for item in starts]
+        if stopped:
+            assert not any(successful) and not transports
+        else:
+            assert any(successful) and not service_control(endpoint, "status")["quiesced"]
+        assert len({item.port for item in transports}) == len(transports)
+        for item in transports:
+            assert exchange(item)[0] == 200
+    finally:
+        for item in transports:
+            item.close()
+        wait_for(lambda: service_control(endpoint, "status")["workers"] == 0)
+        service_control(endpoint, "resume")
+    with socket.socket(socket.AF_UNIX) as client:
+        client.connect(str(endpoint))
+        client.sendall(b"\x00")
+        client.settimeout(2)
+        assert client.recv(1) == b""
+    assert service_control(endpoint, "status")["workers"] == 0
+
+
+def test_normal_cli_explicit_service_selection_has_no_direct_fallback(
+    broker_service, page, monkeypatch
+):
+    endpoint, binary, _ = broker_service
+    from fenric import remote_helper
+
+    monkeypatch.setattr(remote, "incoming_permission", lambda **k: {"state": "allowed"})
+    monkeypatch.setattr(remote, "_Server", lambda *a, **k: pytest.fail("Python fallback"))
+    monkeypatch.setattr(
+        remote_helper.subprocess, "Popen", lambda *a, **k: pytest.fail("direct fallback")
+    )
+    monkeypatch.setattr(remote, "TERMINAL_SECONDS", 0)
+    assert (
+        main(
+            [
+                "remote",
+                "setup",
+                "--host",
+                "127.0.0.1",
+                "--helper",
+                str(binary),
+                "--helper-socket",
+                str(endpoint),
+            ]
+        )
+        == 0
+    )
+    assert remote.read_config()["helper_socket"] == str(endpoint)
+    instance = remote.Remote(page, Session(3600, lambda v: v, lambda v: "ok"))
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status["status"] == "available"
+        assert instance.transport.bound_address == "127.0.0.1"
+        assert exchange(instance.transport)[0] == 200
+    finally:
+        instance.close()
+    remote._save(dict(remote.read_config(), helper_socket=str(endpoint.parent / "missing")))
+    instance = remote.Remote(page, Session(3600, lambda v: v, lambda v: "ok"))
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status["status"] == "unavailable" and instance.status["url"] is None
+    finally:
+        instance.close()
+
+
+def test_socket_selection_requires_explicit_helper(page, monkeypatch):
+    monkeypatch.setattr(remote, "_Server", lambda *a, **k: pytest.fail("Python fallback"))
+    config = {
+        "enabled": True,
+        "transport": "http",
+        "host": "127.0.0.1",
+        "grace": 0,
+        "announce": [],
+        "helper_socket": "/missing/control",
+    }
+    remote._save(config)
+    with pytest.raises(remote.RemoteError):
+        remote.read_config()
+    instance = remote.Remote(page, Session(3600, lambda v: v, lambda v: "ok"), config=config)
+    instance.start()
+    try:
+        wait_for(lambda: instance.status is not None)
+        assert instance.status["status"] == "unavailable"
+    finally:
+        instance.close()
+
+
+def test_service_idle_exit_waits_for_unreaped_workers(broker_service, page):
+    endpoint, binary, broker = broker_service
+    transport = HelperTransport(
+        page,
+        Session(3600, lambda v: v, lambda v: "ok"),
+        "127.0.0.1",
+        executable=binary,
+        service_socket=endpoint,
+    )
+    assert transport.bound_address == "127.0.0.1"
+    try:
+        # Exercise the actual production 30-second idle policy, with no test
+        # override. A live worker prevents exit after the idle interval.
+        with pytest.raises(subprocess.TimeoutExpired):
+            broker.wait(timeout=30.5)
+        assert exchange(transport)[0] == 200
+    finally:
+        transport.close()
+    assert broker.wait(timeout=2) == 0
+
+
+def test_service_quiescence_survives_the_idle_interval(broker_service, page):
+    endpoint, binary, broker = broker_service
+    assert service_control(endpoint, "quiesce") == {"quiesced": True, "workers": 0}
+    # A real idle interval must not retire the exclusion and permit launchd
+    # activation of a fresh accepting broker before the owner can bootout.
+    with pytest.raises(subprocess.TimeoutExpired):
+        broker.wait(timeout=30.5)
+    assert service_control(endpoint, "status") == {"quiesced": True, "workers": 0}
+    with pytest.raises(RuntimeError):
+        HelperTransport(
+            page,
+            Session(3600, lambda v: v, lambda v: "ok"),
+            "127.0.0.1",
+            executable=binary,
+            service_socket=endpoint,
+            setup_seconds=0.2,
+        )
+    assert service_control(endpoint, "resume") == {"quiesced": False, "workers": 0}

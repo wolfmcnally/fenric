@@ -195,6 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
     configure = commands.add_parser("setup", allow_abbrev=False)
     configure.add_argument("--host")
     configure.add_argument("--helper")
+    configure.add_argument("--helper-socket")
     configure.add_argument("--grace", type=float, default=3)
     configure.add_argument("--announce")
     commands.add_parser("status", allow_abbrev=False)
@@ -286,6 +287,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         grace=args.grace,
                         announce=args.announce,
                         helper=args.helper,
+                        helper_socket=args.helper_socket,
                     )
                     print("ok")
                 elif args.remote_command == "off":

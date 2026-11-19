@@ -10,6 +10,7 @@ import os
 import secrets
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import tempfile
@@ -24,6 +25,63 @@ from fenric.session import Session
 
 FRAME_LIMIT = 131072
 CHUNK = 65536
+
+
+def _peer(stream: socket.socket) -> None:
+    import ctypes
+
+    uid, gid = ctypes.c_uint(), ctypes.c_uint()
+    libc = ctypes.CDLL(None, use_errno=True)
+    if (
+        libc.getpeereid(stream.fileno(), ctypes.byref(uid), ctypes.byref(gid))
+        or uid.value != os.getuid()
+    ):
+        raise ValueError("helper peer refused")
+
+
+def _service_connect(endpoint: Path, timeout: float) -> socket.socket:
+    if not endpoint.is_absolute():
+        raise ValueError("invalid helper socket")
+    for item, kind, mode in (
+        (endpoint.parent, stat.S_ISDIR, 0o700),
+        (endpoint, stat.S_ISSOCK, 0o600),
+    ):
+        info = item.lstat()
+        if (
+            not kind(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != mode
+        ):
+            raise ValueError("invalid helper socket")
+    stream = socket.socket(socket.AF_UNIX)
+    try:
+        stream.settimeout(timeout)
+        stream.connect(str(endpoint))
+        _peer(stream)
+        return stream
+    except BaseException:
+        stream.close()
+        raise
+
+
+def service_control(endpoint: Path, operation: str, *, timeout: float = 2) -> dict:
+    """Closed, same-UID lifecycle operations; never starts a dialog worker."""
+    tag = {"status": 31, "quiesce": 32, "resume": 33}[operation]
+    nonce = secrets.token_hex(32).encode()
+    with _service_connect(endpoint, timeout) as stream:
+        _send(stream, tag, 0, b"1", nonce)
+        response, identifier, fields = _receive(stream)
+        if (
+            response != 35
+            or identifier != 0
+            or len(fields) != 4
+            or fields[:2] != [b"1", nonce]
+            or fields[2] not in (b"0", b"1")
+            or not fields[3].isdigit()
+            or not 0 <= int(fields[3]) <= 32
+        ):
+            raise ValueError("invalid helper status")
+        return {"quiesced": fields[2] == b"1", "workers": int(fields[3])}
 
 
 def _exact(stream: socket.socket, size: int) -> bytes:
@@ -81,14 +139,14 @@ class HelperTransport:
         *,
         executable: Path,
         setup_seconds: float = 4,
+        service_socket: Path | None = None,
     ) -> None:
         authority = _advertised_host(authority)
         self.session = session
         self.path = "/" + secrets.token_urlsafe(32)
         self.files_path = "/" + page.file_token + "/files/" if page.file_token else ""
-        self._directory = tempfile.mkdtemp(prefix="fenric-helper-")
-        os.chmod(self._directory, 0o700)
-        self._listener = socket.socket(socket.AF_UNIX)
+        self._directory = None
+        self._listener = None
         self._channel: socket.socket | None = None
         self._process: subprocess.Popen | None = None
         self._closed = threading.Event()
@@ -99,32 +157,33 @@ class HelperTransport:
         deadline = time.monotonic() + setup_seconds
         self._setup_deadline = deadline
         try:
-            channel_path = str(Path(self._directory) / "control")
-            self._listener.bind(channel_path)
-            os.chmod(channel_path, 0o600)
-            self._listener.listen(1)
-            self._listener.settimeout(max(0.001, deadline - time.monotonic()))
             nonce = secrets.token_hex(32)
-            self._process = subprocess.Popen(
-                [str(executable), channel_path, nonce],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                close_fds=True,
-            )
-            self._channel, _ = self._listener.accept()
-            self._listener.close()
-            # LOCAL_PEERCRED is not portable; macOS exposes the admitted UID
-            # through getpeereid. Never infer identity from a nonce alone.
-            import ctypes
-
-            uid, gid = ctypes.c_uint(), ctypes.c_uint()
-            libc = ctypes.CDLL(None, use_errno=True)
-            if (
-                libc.getpeereid(self._channel.fileno(), ctypes.byref(uid), ctypes.byref(gid))
-                or uid.value != os.getuid()
-            ):
-                raise ValueError("helper peer refused")
+            if service_socket is not None:
+                self._channel = _service_connect(
+                    service_socket, max(0.001, deadline - time.monotonic())
+                )
+                _send(self._channel, 30, 0, b"1", nonce.encode())
+                if _receive(self._channel) != (34, 0, [b"1", nonce.encode()]):
+                    raise ValueError("helper service refused")
+            else:
+                self._directory = tempfile.mkdtemp(prefix="fenric-helper-")
+                os.chmod(self._directory, 0o700)
+                channel_path = str(Path(self._directory) / "control")
+                self._listener = socket.socket(socket.AF_UNIX)
+                self._listener.bind(channel_path)
+                os.chmod(channel_path, 0o600)
+                self._listener.listen(1)
+                self._listener.settimeout(max(0.001, deadline - time.monotonic()))
+                self._process = subprocess.Popen(
+                    [str(executable), channel_path, nonce],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    close_fds=True,
+                )
+                self._channel, _ = self._listener.accept()
+                self._listener.close()
+            _peer(self._channel)
             self._channel.settimeout(max(0.001, deadline - time.monotonic()))
             tag, identifier, fields = _receive(self._channel)
             if (
@@ -252,7 +311,8 @@ class HelperTransport:
             if self._closed.is_set():
                 return
             self._closed.set()
-            self._listener.close()
+            if self._listener is not None:
+                self._listener.close()
             if self._channel is not None:
                 try:
                     self._channel.shutdown(socket.SHUT_RDWR)
@@ -269,4 +329,5 @@ class HelperTransport:
                     except subprocess.TimeoutExpired:
                         self._process.kill()
                         self._process.wait(timeout=0.5)
-            shutil.rmtree(self._directory)
+            if self._directory is not None:
+                shutil.rmtree(self._directory)

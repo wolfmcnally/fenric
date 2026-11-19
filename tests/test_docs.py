@@ -54,7 +54,12 @@ from .support import cancels, expires, install_bun_stub, returns
 
 PROJECT = Path(__file__).resolve().parents[1]
 DOCS = PROJECT / "docs"
-USER_DOCS = (PROJECT / "README.md", *sorted(DOCS.glob("*.md")))
+# Worked agent recipes retain the separate API/spec/CLI proof below; they were
+# previously a package resource, not capture-marked output demonstrations.
+USER_DOCS = (
+    PROJECT / "README.md",
+    *sorted(path for path in DOCS.glob("*.md") if path.name != "agent-examples.md"),
+)
 FENCE = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 CAPTURE = re.compile(r"^<!-- capture (\{.*\}) -->$")
 IMAGE = re.compile(r"^!\[[^\]]+\]\((?:docs/)?images/([\w-]+)\.png\)$")
@@ -328,7 +333,17 @@ def test_public_api_tutorial_matches_exports_and_runs_without_a_window(
     import yaml
 
     directory = PROJECT / "fenric/_guidance/fenric"
-    guide = (directory / "guide.md").read_text()
+    guide = (DOCS / "agent-examples.md").read_text()
+    canonical = (PROJECT / "fenric/_guidance/guide.md").read_text()
+    assert len(canonical.encode()) < 6000
+    assert canonical.index("Deliver the URL first") < canonical.index("Use Fenric when")
+    assert "--timeout 3600" in canonical and "exact clickable generated URL" in canonical
+    for language, body in FENCE.findall(canonical):
+        if language == "sh":
+            for command in body.strip().splitlines():
+                argv = shlex.split(command)
+                assert argv.pop(0) == "fenric" and "3600" in argv
+                build_parser().parse_args(argv)
     skill = (directory / "SKILL.md").read_text()
     metadata = yaml.safe_load(skill.split("---\n", 2)[1])
     assert set(metadata) == {"name", "description"}

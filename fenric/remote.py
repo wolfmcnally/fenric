@@ -299,6 +299,14 @@ def read_config(*, native: bool = False) -> dict[str, Any] | None:
         if not native and direct and "helper" in value:
             expected.add("helper")
             value["helper"] = str(_helper_executable(value["helper"]))
+        if not native and direct and "helper_socket" in value:
+            expected.add("helper_socket")
+            if (
+                "helper" not in value
+                or not isinstance(value["helper_socket"], str)
+                or not Path(value["helper_socket"]).is_absolute()
+            ):
+                raise ValueError
         if set(value) != expected:
             raise ValueError
         if direct:
@@ -833,6 +841,12 @@ class Remote:
                 if self.private or self.https_only:
                     raise RemoteError("surface not admitted")
                 helper = _helper_executable(config["helper"]) if "helper" in config else None
+                if "helper_socket" in config and (
+                    helper is None
+                    or not isinstance(config["helper_socket"], str)
+                    or not Path(config["helper_socket"]).is_absolute()
+                ):
+                    raise ValueError
                 permission = incoming_permission(
                     timeout=max(0.01, deadline - time.monotonic()),
                     **({"target": helper} if helper is not None else {}),
@@ -861,6 +875,9 @@ class Remote:
                         host,
                         executable=helper,
                         setup_seconds=remaining,
+                        service_socket=Path(config["helper_socket"])
+                        if "helper_socket" in config
+                        else None,
                     )
                 else:
                     transport = Transport(self.page, self.session, host, login, direct=True)
@@ -1009,6 +1026,7 @@ def setup(
     grace: float = 3,
     announce: str | None = None,
     helper: str | None = None,
+    helper_socket: str | None = None,
 ) -> None:
     try:
         command = shlex.split(announce) if announce else []
@@ -1026,6 +1044,10 @@ def setup(
         }
         if helper is not None:
             config["helper"] = str(_helper_executable(helper))
+        if helper_socket is not None:
+            if helper is None or not Path(helper_socket).is_absolute():
+                raise ValueError
+            config["helper_socket"] = helper_socket
         if not math.isfinite(grace) or not 0 <= grace <= 60:
             raise ValueError
     except (ValueError, OSError):

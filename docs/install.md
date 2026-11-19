@@ -59,3 +59,7 @@ For manually managed venv/symlink deployments, use the owning deployment procedu
 ## Verification boundaries
 
 The commands here were checked against available tool-manager help as of 2026-10-17; documentation tests do not install, upgrade or uninstall real tools. Clean-machine install/upgrade/uninstall acceptance and additional-platform GUI testing are separate release work. See [troubleshooting](troubleshooting.md) for missing commands, GUI and configuration failures.
+
+## Optional signed-helper lifecycle
+
+The source-only helper installer supports explicit per-user install/status/idle-uninstall/resume for a separately signed app. It refuses unknown existing installations, never signs or grants permission, retains removal backups and does not select the ordinary backend automatically. See the complete [how and why, prerequisites, explicit selection, partial recovery and unsupported-upgrade procedure](helper-service.md). Native hooks and existing user configuration remain untouched.

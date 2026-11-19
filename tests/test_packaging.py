@@ -35,7 +35,7 @@ import package  # noqa: E402
 SHIPPED = (
     "LICENSE",
     "fenric/_guidance/fenric/SKILL.md",
-    "fenric/_guidance/fenric/guide.md",
+    "fenric/_guidance/guide.md",
     "fenric/_guidance/fenric-install/SKILL.md",
     "fenric/_guidance/fenric-install/guide.md",
     "fenric/_assets/THIRD_PARTY_NOTICES.md",
@@ -222,7 +222,11 @@ def test_the_installed_command_runs_from_any_directory(
             capture_output=True,
             text=True,
         )
-        guide = PROJECT / "fenric/_guidance" / bundle / filename
+        guide = (
+            PROJECT
+            / "fenric/_guidance"
+            / (filename if bundle == "fenric" and not arguments else bundle + "/" + filename)
+        )
         assert (read_run.returncode, read_run.stdout, read_run.stderr) == (
             0,
             guide.read_text(),
