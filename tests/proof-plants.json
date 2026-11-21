@@ -1,0 +1,2002 @@
+{
+  "pytest:tests/test_check.py::test_all_is_default_locked_ordered_and_cwd_independent": {
+    "defect": "Route the gate's test lane back to the uncached full suite",
+    "expect": "GATE OMITTED OR REORDERED REQUIRED COMMAND",
+    "plant": {
+      "path": "bin/check",
+      "replace": "    run_gate test \"$repo_root/bin/test\" --reuse || return $?\n",
+      "with": "    run_test || return $?\n"
+    }
+  },
+  "pytest:tests/test_check.py::test_all_policy_failure_cannot_be_masked_by_later_policy_output": {
+    "defect": "Swallow the last policy check's failure status",
+    "expect": "== 41",
+    "plant": {
+      "path": "bin/check",
+      "replace": "    run_gate policy-test-time ./bin/test-governance timing || return $?\n",
+      "with": "    run_gate policy-test-time ./bin/test-governance timing || true\n"
+    }
+  },
+  "pytest:tests/test_check.py::test_no_reuse_runs_the_whole_suite_and_a_failing_reuse_lane_fails_the_gate": {
+    "defect": "Ignore the gate's --no-reuse option",
+    "expect": "UNCACHED GATE REUSED TESTS OR A FAILED REUSE LANE PASSED",
+    "plant": {
+      "path": "bin/check",
+      "replace": "  test_reuse=0\n",
+      "with": "  test_reuse=1\n"
+    }
+  },
+  "pytest:tests/test_check.py::test_report_runs_every_lane_names_each_failure_and_stores_no_receipt": {
+    "defect": "Drop the policy lane from report mode",
+    "expect": "REPORT STOPPED EARLY, HID A FAILED LANE OR STORED A RECEIPT",
+    "plant": {
+      "path": "bin/check",
+      "replace": "  run_reported policy run_policy\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_check.py::test_stale_catalog_or_report_stops_the_gate_before_lint_and_tests[check-catalogs-policy-catalogs]": {
+    "defect": "The early guards skip the catalog check, leaving it to the final policy lane",
+    "expect": "STALE BOOKKEEPING REACHED EXPENSIVE GATES OR PASSED RECEIPT",
+    "plant": {
+      "path": "bin/check",
+      "replace": "    run_gate policy-execution-dashboards ./bin/check-execution-dashboards || return $?\n    run_gate policy-catalogs ./bin/check-catalogs || return $?\n",
+      "with": "    run_gate policy-execution-dashboards ./bin/check-execution-dashboards || return $?\n"
+    }
+  },
+  "pytest:tests/test_check.py::test_stale_catalog_or_report_stops_the_gate_before_lint_and_tests[check-execution-dashboards-policy-execution-dashboards]": {
+    "defect": "The early guards skip the execution-report check, leaving it to the final policy lane",
+    "expect": "STALE BOOKKEEPING REACHED EXPENSIVE GATES OR PASSED RECEIPT",
+    "plant": {
+      "path": "bin/check",
+      "replace": "    cd \"$repo_root\"\n    run_gate policy-execution-dashboards ./bin/check-execution-dashboards || return $?\n",
+      "with": "    cd \"$repo_root\"\n"
+    }
+  },
+  "pytest:tests/test_check_catalogs.py::test_a_phase_names_other_phases_by_id_and_a_path_is_refused": {
+    "defect": "The catalog checker prints its findings but exits successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/check-catalogs",
+      "replace": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 1",
+      "with": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 0"
+    }
+  },
+  "pytest:tests/test_check_catalogs.py::test_imported_links_use_exact_git_history_without_legacy_aliases": {
+    "defect": "The catalog checker prints its findings but exits successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/check-catalogs",
+      "replace": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 1",
+      "with": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 0"
+    }
+  },
+  "pytest:tests/test_check_catalogs.py::test_prospective_child_close_requires_real_parent_disposition": {
+    "defect": "The catalog checker prints its findings but exits successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/check-catalogs",
+      "replace": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 1",
+      "with": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 0"
+    }
+  },
+  "pytest:tests/test_check_catalogs.py::test_registering_a_registered_document_again_changes_nothing": {
+    "defect": "A repeated registration is refused as an error",
+    "expect": "REPEATED REGISTRATION WAS REFUSED OR REWROTE THE CATALOG",
+    "plant": {
+      "path": "bin/check-catalogs",
+      "replace": "            print(\"DOCUMENT ALREADY REGISTERED; nothing written\")\n            return\n",
+      "with": "            raise ValueError(\"document is already registered\")\n"
+    }
+  },
+  "pytest:tests/test_check_catalogs.py::test_structured_phase_order_and_events_are_checked_by_the_catalog": {
+    "defect": "The catalog checker prints its findings but exits successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/check-catalogs",
+      "replace": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 1",
+      "with": "        print(\"\\n\".join(sorted(DRIFT)))\n        return 0"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_directory_below_the_checkout_top_is_not_a_release_checkout": {
+    "defect": "The root is not compared with the top of the checkout",
+    "expect": "DIRECTORY BELOW THE CHECKOUT TOP PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    if toplevel.resolve() != root:\n",
+      "with": "    if False:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_failed_git_command_is_an_error_and_never_a_pass[status]": {
+    "defect": "A failed git command is read as empty output",
+    "expect": "FAILED GIT COMMAND READ AS A CLEAN RESULT",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    if result.returncode != 0:\n        detail",
+      "with": "    if False:\n        detail"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_failed_git_command_is_an_error_and_never_a_pass[worktree]": {
+    "defect": "A failed git command is read as empty output",
+    "expect": "FAILED GIT COMMAND READ AS A CLEAN RESULT",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    if result.returncode != 0:\n        detail",
+      "with": "    if False:\n        detail"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_linked_worktree_is_not_a_release_checkout": {
+    "defect": "Other registered worktrees are not reported",
+    "expect": "RELEASE FROM A LINKED WORKTREE PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    for other in others:\n",
+      "with": "    for other in []:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_record_without_its_identity_fields_is_refused[both]": {
+    "defect": "A record's commit and branch-or-detached fields are not required",
+    "expect": "RECORD WITHOUT IDENTITY FIELDS PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "        if \"bare\" not in registration.attributes:\n",
+      "with": "        if False:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_record_without_its_identity_fields_is_refused[no-branch-or-detached]": {
+    "defect": "A record's commit and branch-or-detached fields are not required",
+    "expect": "RECORD WITHOUT IDENTITY FIELDS PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "        if \"bare\" not in registration.attributes:\n",
+      "with": "        if False:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_record_without_its_identity_fields_is_refused[none]": {
+    "defect": "A record's commit and branch-or-detached fields are not required",
+    "expect": "RECORD WITHOUT IDENTITY FIELDS PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "        if \"bare\" not in registration.attributes:\n",
+      "with": "        if False:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_a_worktree_path_with_a_space_and_a_newline_is_read_exactly": {
+    "defect": "A worktree path is cut at its first newline",
+    "expect": "WORKTREE PATH WAS NOT PARSED EXACTLY",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "        registration = Registration(fields[0][9:])\n",
+      "with": "        registration = Registration(fields[0][9:].split(\"\\n\")[0])\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_an_extra_registered_worktree_refuses_clean_or_dirty[clean]": {
+    "defect": "Other registered worktrees are not reported",
+    "expect": "EXTRA WORKTREE PASSED OR ITS STATE WAS MISREPORTED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    for other in others:\n",
+      "with": "    for other in []:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_an_extra_registered_worktree_refuses_clean_or_dirty[dirty]": {
+    "defect": "A dirty extra worktree is described as clean",
+    "expect": "EXTRA WORKTREE PASSED OR ITS STATE WAS MISREPORTED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    return f\"dirty, {len(changes)} changed or untracked path(s)\" if changes else \"clean\"",
+      "with": "    return \"clean\""
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_an_unusable_extra_registration_refuses[locked]": {
+    "defect": "Prunable and locked registrations are not recognized",
+    "expect": "UNUSABLE REGISTRATION PASSED OR WAS MISREPORTED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    for flag in (\"bare\", \"prunable\", \"locked\"):\n        if flag in registration.attributes:",
+      "with": "    for flag in (\"bare\",):\n        if flag in registration.attributes:"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_an_unusable_extra_registration_refuses[missing]": {
+    "defect": "Prunable and locked registrations are not recognized",
+    "expect": "UNUSABLE REGISTRATION PASSED OR WAS MISREPORTED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    for flag in (\"bare\", \"prunable\", \"locked\"):\n        if flag in registration.attributes:",
+      "with": "    for flag in (\"bare\",):\n        if flag in registration.attributes:"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_any_change_in_the_release_checkout_refuses[staged]": {
+    "defect": "Changes in the release checkout are read and then ignored",
+    "expect": "DIRTY RELEASE CHECKOUT PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "        changes = dirt(item.path)\n        if changes:\n",
+      "with": "        changes = dirt(item.path)\n        if False:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_any_change_in_the_release_checkout_refuses[tracked]": {
+    "defect": "Changes in the release checkout are read and then ignored",
+    "expect": "DIRTY RELEASE CHECKOUT PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "        changes = dirt(item.path)\n        if changes:\n",
+      "with": "        changes = dirt(item.path)\n        if False:\n"
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_any_change_in_the_release_checkout_refuses[untracked]": {
+    "defect": "Untracked files are left out of the status read",
+    "expect": "DIRTY RELEASE CHECKOUT PASSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "\"--untracked-files=all\"",
+      "with": "\"--untracked-files=no\""
+    }
+  },
+  "pytest:tests/test_check_release_worktrees.py::test_one_clean_release_checkout_passes": {
+    "defect": "The check refuses a checkout that is registered exactly once",
+    "expect": "SOLE CLEAN RELEASE CHECKOUT REFUSED",
+    "plant": {
+      "path": "bin/check-release-worktrees",
+      "replace": "    if len(current) != 1:\n",
+      "with": "    if len(current) != 0:\n"
+    }
+  },
+  "pytest:tests/test_documentation.py::test_setup_installs_exact_versions_locally_without_global_upgrade": {
+    "defect": "Documentation tools install without the locked dependency set",
+    "expect": "failed",
+    "plant": {
+      "path": "lib/agentic_starter/documentation.py",
+      "replace": "                        \"--locked\",\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_execution_dashboard.py::test_regeneration_repairs_a_changed_history_whole_or_not_at_all": {
+    "defect": "Regeneration treats a handoff as a generated file and rewrites one that differs",
+    "expect": "REGENERATION REWROTE AN INPUT, WROTE BEFORE VALIDATING OR LOST THE ACCEPTED TRACE",
+    "plant": {
+      "path": "bin/check-execution-dashboards",
+      "replace": "                regenerated / relative / \"handoff.json\",\n                generated=False,\n",
+      "with": "                regenerated / relative / \"handoff.json\",\n"
+    }
+  },
+  "pytest:tests/test_execution_dashboard.py::test_stale_dashboard_refuses_until_regenerated_from_tracked_inputs": {
+    "defect": "Make regeneration report success without rewriting",
+    "expect": "STALE DASHBOARD PASSED OR REGENERATION DID NOT RESTORE TRACKED BYTES",
+    "plant": {
+      "path": "bin/check-execution-dashboards",
+      "replace": "        destination.write_bytes(pending[destination])\n",
+      "with": "        pass\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_bootstrap_partial_is_honest_and_identical_retry_recovers": {
+    "command": "./bin/test tests/test_helper_install.py::test_bootstrap_partial_is_honest_and_identical_retry_recovers -v -n 0 --tb=short",
+    "defect": "Mark a receipt installed before bootstrap and control readiness succeed.",
+    "expect": "'installed' == 'files-ready'",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            receipt[\"phase\"] = \"files-ready\"\n",
+      "with": "            receipt[\"phase\"] = \"installed\"\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_control_send_uses_budget_remaining_after_connect_and_peer_check[0.6]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_control_send_uses_budget_remaining_after_connect_and_peer_check[0.6]' 'tests/test_helper_install.py::test_control_send_uses_budget_remaining_after_connect_and_peer_check[1.1]' -v -n 0 --tb=short",
+    "defect": "The control sender uses its original budget after connect and peer work, and sends after the deadline.",
+    "expect": "assert 1 == 0.25",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        remaining = deadline - time.monotonic()\n        if remaining <= 0:\n            raise Refused(\"service startup deadline expired\")\n        stream.settimeout(remaining)\n",
+      "with": "        stream.settimeout(timeout)\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_control_send_uses_budget_remaining_after_connect_and_peer_check[1.1]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_control_send_uses_budget_remaining_after_connect_and_peer_check[0.6]' 'tests/test_helper_install.py::test_control_send_uses_budget_remaining_after_connect_and_peer_check[1.1]' -v -n 0 --tb=short",
+    "defect": "The control sender uses its original budget after connect and peer work, and sends after the deadline.",
+    "expect": "assert 1 == 0.25",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        remaining = deadline - time.monotonic()\n        if remaining <= 0:\n            raise Refused(\"service startup deadline expired\")\n        stream.settimeout(remaining)\n",
+      "with": "        stream.settimeout(timeout)\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_copy_failure_and_symlink_members_never_become_success": {
+    "command": "./bin/test tests/test_helper_install.py::test_copy_failure_and_symlink_members_never_become_success -v -n 0 --tb=short",
+    "defect": "App snapshot follows symlinks and allows a symlink member to be accepted as regular app content.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        info = entry.lstat()",
+      "with": "        info = entry.stat()"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_directory_members_count_toward_incremental_inventory_bound": {
+    "command": "./bin/test tests/test_helper_install.py::test_directory_members_count_toward_incremental_inventory_bound -v -n 0 --tb=short",
+    "defect": "Exceed the admitted app-member inventory bound by allowing too many empty directories.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        if len(result) >= 4096 or depth > 64:\n",
+      "with": "        if len(result) >= 10000 or depth > 64:\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_exact_launchctl_arguments_and_opaque_environment": {
+    "command": "./bin/test tests/test_helper_install.py::test_exact_launchctl_arguments_and_opaque_environment -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "assert True is None",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_explicit_stopped_retry_does_not_loop_start_or_refresh_budget": {
+    "command": "./bin/test tests/test_helper_install.py::test_install_idempotence_status_owned_removal_and_backup tests/test_helper_install.py::test_stopped_owned_job_retry_has_one_nonforce_kickstart tests/test_helper_install.py::test_explicit_stopped_retry_does_not_loop_start_or_refresh_budget -v -n 0 --tb=short",
+    "defect": "Bootstrap again instead of preserving an already owned registration and using the explicit single stopped-job start.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        if registered[\"present\"] is False:\n",
+      "with": "        if True:\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_install_idempotence_status_owned_removal_and_backup": {
+    "command": "./bin/test tests/test_helper_install.py::test_install_idempotence_status_owned_removal_and_backup tests/test_helper_install.py::test_stopped_owned_job_retry_has_one_nonforce_kickstart tests/test_helper_install.py::test_explicit_stopped_retry_does_not_loop_start_or_refresh_budget -v -n 0 --tb=short",
+    "defect": "Bootstrap again instead of preserving an already owned registration and using the explicit single stopped-job start.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        if registered[\"present\"] is False:\n",
+      "with": "        if True:\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_interrupted_backup_records_exact_partial_recovery": {
+    "command": "./bin/test tests/test_helper_install.py::test_interrupted_backup_records_exact_partial_recovery -v -n 0 --tb=short",
+    "defect": "Partial removal misreports already moved app bytes as absent from their recoverable backup.",
+    "expect": "assert {'app': False",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                    \"backup_present\": {\n                        name: os.path.lexists(path) for name, path in receipt[\"backup\"].items()\n                    },",
+      "with": "                    \"backup_present\": {name: False for name in receipt[\"backup\"]},"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_owned_lock_inventory_checks_type_mode_and_link_count": {
+    "command": "./bin/test tests/test_helper_install.py::test_owned_lock_inventory_checks_type_mode_and_link_count -v -n 0 --tb=short",
+    "defect": "Skip validation of the owned broker lock type, mode and hard-link identity.",
+    "expect": "'installed' == 'partial'",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        if os.path.lexists(lock):\n            private(lock, stat.S_ISREG, 0o600)\n",
+      "with": "        if False:\n            private(lock, stat.S_ISREG, 0o600)\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_query_error_never_becomes_absence_or_idle": {
+    "command": "./bin/test tests/test_helper_install.py::test_query_error_never_becomes_absence_or_idle -v -n 0 --tb=short",
+    "defect": "Treat a failed launchctl query as proof that the job is absent.",
+    "expect": "'absent' == 'partial'",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            return {\"present\": None, \"error\": \"registration-query-failed\"}\n",
+      "with": "            return {\"present\": False}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_ready_pid_without_control_does_not_succeed_or_reset_deadline": {
+    "command": "./bin/test tests/test_helper_install.py::test_ready_pid_without_control_does_not_succeed_or_reset_deadline -v -n 0 --tb=short",
+    "defect": "A running PID is mistaken for a responsive admitted control channel and installation is reported ready.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                ready = self.control(self.socket, \"status\", timeout=remaining)",
+      "with": "                ready = {\"quiesced\": False, \"workers\": 0}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-program-block]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[duplicate-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[scalar-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[missing-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[nested-arguments]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[foreign-header]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[unbalanced]' 'tests/test_helper_install.py::test_registration_parser_refuses_ambiguous_or_unknown_shapes[oversized]' -v -n 0 --tb=short",
+    "defect": "Treat unrecognized launchctl registration metadata as a matching running owned job.",
+    "expect": "'present': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        except ValueError:\n            return {\"present\": None, \"error\": \"registration-shape-unrecognized\"}\n",
+      "with": "        except ValueError:\n            return {\"present\": True, \"matching\": True, \"running\": True}\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[extra]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[program]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[socket]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[order]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[extra]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[old-activation]' -v -n 0 --tb=short",
+    "defect": "Accept a registered job without binding its actual program and ordered arguments.",
+    "expect": "'matching': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            \"matching\": program == str(self.app / EXECUTABLE) and arguments == self.arguments(),\n",
+      "with": "            \"matching\": True,\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[old-activation]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[program]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[socket]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[order]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[extra]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[old-activation]' -v -n 0 --tb=short",
+    "defect": "Accept a registered job without binding its actual program and ordered arguments.",
+    "expect": "'matching': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            \"matching\": program == str(self.app / EXECUTABLE) and arguments == self.arguments(),\n",
+      "with": "            \"matching\": True,\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[order]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[program]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[socket]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[order]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[extra]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[old-activation]' -v -n 0 --tb=short",
+    "defect": "Accept a registered job without binding its actual program and ordered arguments.",
+    "expect": "'matching': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            \"matching\": program == str(self.app / EXECUTABLE) and arguments == self.arguments(),\n",
+      "with": "            \"matching\": True,\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[program]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[program]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[socket]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[order]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[extra]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[old-activation]' -v -n 0 --tb=short",
+    "defect": "Accept a registered job without binding its actual program and ordered arguments.",
+    "expect": "'matching': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            \"matching\": program == str(self.app / EXECUTABLE) and arguments == self.arguments(),\n",
+      "with": "            \"matching\": True,\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[socket]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[program]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[socket]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[order]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[extra]' 'tests/test_helper_install.py::test_registration_requires_exact_ordered_arguments_and_program[old-activation]' -v -n 0 --tb=short",
+    "defect": "Accept a registered job without binding its actual program and ordered arguments.",
+    "expect": "'matching': True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            \"matching\": program == str(self.app / EXECUTABLE) and arguments == self.arguments(),\n",
+      "with": "            \"matching\": True,\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_signature_failure_and_different_bytes_are_refused": {
+    "command": "./bin/test tests/test_helper_install.py::test_signature_failure_and_different_bytes_are_refused -v -n 0 --tb=short",
+    "defect": "Installer silently accepts a different signed app while an existing release remains installed.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                raise Refused(\"different bytes require idle uninstall before installation\")",
+      "with": "                return {\"state\": \"installed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_stopped_owned_job_retry_has_one_nonforce_kickstart": {
+    "command": "./bin/test tests/test_helper_install.py::test_install_idempotence_status_owned_removal_and_backup tests/test_helper_install.py::test_stopped_owned_job_retry_has_one_nonforce_kickstart tests/test_helper_install.py::test_explicit_stopped_retry_does_not_loop_start_or_refresh_budget -v -n 0 --tb=short",
+    "defect": "Bootstrap again instead of preserving an already owned registration and using the explicit single stopped-job start.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        if registered[\"present\"] is False:\n",
+      "with": "        if True:\n"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[busy]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[busy]' 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[unresponsive]' -v -n 0 --tb=short",
+    "defect": "A busy or unreachable broker is treated as successfully removed without proving idle state.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        idle = self.control(self.socket, \"quiesce\")",
+      "with": "        try:\n            idle = self.control(self.socket, \"quiesce\")\n        except OSError:\n            return {\"state\": \"removed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[failed-bootout]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[failed-bootout]' 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[uncertain-bootout]' -v -n 0 --tb=short",
+    "defect": "A failed or uncertain bootout leaves the retained broker quiesced instead of resuming it.",
+    "expect": "assert not True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                    resumed = self.control(self.socket, \"resume\")[\"quiesced\"] is False",
+      "with": "                    resumed = False"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[foreign-job]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[foreign-job]' -v -n 0 --tb=short",
+    "defect": "Uninstall reports removal of a mismatching registered job instead of refusing it.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "            raise Refused(\"registered ownership unproved\")\n        idle = self.control(self.socket, \"quiesce\")",
+      "with": "            return {\"state\": \"removed\"}\n        idle = self.control(self.socket, \"quiesce\")"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[uncertain-bootout]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[failed-bootout]' 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[uncertain-bootout]' -v -n 0 --tb=short",
+    "defect": "A failed or uncertain bootout leaves the retained broker quiesced instead of resuming it.",
+    "expect": "assert not True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                    resumed = self.control(self.socket, \"resume\")[\"quiesced\"] is False",
+      "with": "                    resumed = False"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[unresponsive]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[busy]' 'tests/test_helper_install.py::test_uninstall_refuses_without_proved_idle_and_removal[unresponsive]' -v -n 0 --tb=short",
+    "defect": "A busy or unreachable broker is treated as successfully removed without proving idle state.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        idle = self.control(self.socket, \"quiesce\")",
+      "with": "        try:\n            idle = self.control(self.socket, \"quiesce\")\n        except OSError:\n            return {\"state\": \"removed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[app]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[app]' 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[plist]' 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[registered]' -v -n 0 --tb=short",
+    "defect": "Installer reports an existing app, plist or job as installed without an owned receipt.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                raise Refused(\"existing installation or registration is not owned\")",
+      "with": "                return {\"state\": \"installed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[parent-symlink]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[parent-symlink]' -v -n 0 --tb=short",
+    "defect": "A symlinked installation ancestor becomes an apparent successful install instead of refusal.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                        raise Refused(\"installation ancestor symlink refused\")",
+      "with": "                        return {\"state\": \"installed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[plist]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[app]' 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[plist]' 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[registered]' -v -n 0 --tb=short",
+    "defect": "Installer reports an existing app, plist or job as installed without an owned receipt.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                raise Refused(\"existing installation or registration is not owned\")",
+      "with": "                return {\"state\": \"installed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[registered]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[app]' 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[plist]' 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[registered]' -v -n 0 --tb=short",
+    "defect": "Installer reports an existing app, plist or job as installed without an owned receipt.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "                raise Refused(\"existing installation or registration is not owned\")",
+      "with": "                return {\"state\": \"installed\"}"
+    }
+  },
+  "pytest:tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[state]": {
+    "command": "./bin/test 'tests/test_helper_install.py::test_unknown_existing_paths_or_registration_never_adopted[state]' -v -n 0 --tb=short",
+    "defect": "An existing state directory is treated as a successful install before reading its ownership receipt.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/install.py",
+      "replace": "        if existing:\n            receipt = self.read_receipt()",
+      "with": "        if existing:\n            return {\"state\": \"installed\"}\n            receipt = self.read_receipt()"
+    }
+  },
+  "pytest:tests/test_interaction.py::test_secret_effect_and_receipt": {
+    "command": "./bin/test tests/test_interaction.py::test_secret_effect_and_receipt -v -n 0 --tb=short",
+    "defect": "A genuine bound worker receipt is discarded, conflating received effect failure with loss of the host acknowledgement.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/interaction.py",
+      "replace": "                    self.receipt = copy.deepcopy(message)",
+      "with": "                    self.receipt = None"
+    }
+  },
+  "pytest:tests/test_kickoff_config.py::test_preflight_groups_only_identical_readiness_commands": {
+    "defect": "Group roles that differ only in effort under one readiness probe",
+    "expect": "READINESS PROBE GROUPING LOST",
+    "plant": {
+      "path": "bin/kickoff-config",
+      "replace": "            target.model,\n            target.effort,\n",
+      "with": "            target.model,\n"
+    }
+  },
+  "pytest:tests/test_kickoff_config.py::test_timeout_kills_descendant_after_group_leader_exits": {
+    "defect": "A timed-out role's descendant that ignores termination is never killed",
+    "expect": "DESCENDANT SURVIVED THE TIMEOUT",
+    "plant": {
+      "path": "bin/kickoff-config",
+      "replace": "                os.killpg(group_id, signal.SIGKILL)\n",
+      "with": "                pass\n"
+    }
+  },
+  "pytest:tests/test_kickoff_config.py::test_watch_registered_review_durability_and_child_environment": {
+    "defect": "Configuration refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-config",
+      "replace": "    raise SystemExit(2)",
+      "with": "    raise SystemExit(0)"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_a_refused_launch_is_relaunched_or_recorded_never_left_unaccounted": {
+    "defect": "Validation ignores recorded never-launched attempts",
+    "expect": "REFUSED LAUNCH LEFT UNACCOUNTED",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "    if set(dispatch_by_key) != keys - unlaunched:\n",
+      "with": "    if set(dispatch_by_key) != keys:\n"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_a_run_refuses_to_start_on_a_tree_that_fails_the_catalog_check": {
+    "defect": "Run start skips the catalog check",
+    "expect": "RUN STARTED OR CAPTURED EVIDENCE ON A TREE THAT FAILS ITS CATALOG CHECK",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "    require_consistent_catalogs(root)\n    run_dir = require_persistent_directory(\n",
+      "with": "    run_dir = require_persistent_directory(\n"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_preserves_originals[historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_refuses_unfaithful_evidence[missing-claim-historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_refuses_unfaithful_evidence[missing-span-historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_refuses_unfaithful_evidence[not-earlier-historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_refuses_unfaithful_evidence[self-historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_refuses_unfaithful_evidence[wrong-candidate-historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_advice_attestation_refuses_unfaithful_evidence[wrong-phase-historical-gap]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_historical_distinct_role_predecessors[historical-two-roles]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_owner_directed_review_is_attested_counted_and_never_passed_off_as_witnessed": {
+    "defect": "An owner-directed review is ingested without its launch attestation",
+    "expect": "UNATTESTED DIRECTED REVIEW ACCEPTED",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "    require_directed_launch(arguments.run_dir, dispatch[\"operation\"], dispatch[\"attempt\"])\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_owner_exception_budget_is_scoped_atomic_and_auditable": {
+    "defect": "A consumed owner exception can be granted again",
+    "expect": "failed",
+    "plant": {
+      "path": "lib/agentic_starter/advisory.py",
+      "replace": "                    raise AdvisoryError(\"exception already pending or consumed\")",
+      "with": "                    pass"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_owner_exception_uses_pinned_watcher_and_acceptance": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_primary_continuation_carries_original_predecessors[1]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_primary_continuation_carries_original_predecessors[2]": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_primary_continuation_refuses_unproved_predecessors": {
+    "defect": "Evidence refusals exit successfully",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "        return 2\n    return 0 if result is None else result",
+      "with": "        return 0\n    return 0 if result is None else result"
+    }
+  },
+  "pytest:tests/test_kickoff_evidence.py::test_registrar_refuses_gap_before_any_dispatch": {
+    "defect": "The registrar accepts a later attempt over one that never launched",
+    "expect": "a later attempt was registered over one that never launched",
+    "plant": {
+      "path": "bin/kickoff-evidence",
+      "replace": "            and (item[\"operation\"], item[\"attempt\"]) not in accounted\n",
+      "with": "            and False\n"
+    }
+  },
+  "pytest:tests/test_log_control_plane.py::test_shared_normalization_survives_record_migration": {
+    "defect": "Final-newline repair accepts paths outside the admitted bookkeeping set",
+    "expect": "failed",
+    "plant": {
+      "path": "bin/normalize-final-newline",
+      "replace": "            raise ValueError(\"path is outside the admitted bookkeeping repair set\")",
+      "with": "            pass"
+    }
+  },
+  "pytest:tests/test_methodology_toolchain_contract.py::test_travelling_migration_proofs_run_without_donor_history": {
+    "defect": "Report the newest source revision as every file's ancestor, breaking one travelling proof",
+    "expect": "failed",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "            if nearest is None or distance < nearest[0]:\n",
+      "with": "            if nearest is None:\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_a_relative_root_means_the_callers_directory": {
+    "defect": "A relative root is read from the tool's own directory",
+    "expect": "RELATIVE ROOT WAS READ FROM THE WRONG DIRECTORY",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "            setattr(args, name, invoked_from / value)\n",
+      "with": "            pass\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_absent_retained_evidence_is_reported_while_altered_evidence_refuses": {
+    "defect": "Never excuse absent ignored evidence",
+    "expect": "RETAINED EVIDENCE ABSENCE REFUSED OR ALTERATION PASSED",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "    absent.append(relative)\n    return True\n",
+      "with": "    return False\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_adoption_is_the_only_manifest_change_after_cutover": {
+    "defect": "Admit any staged manifest whose adoption field is true, whatever else changed",
+    "expect": "ADOPTION DECLARATION REFUSED OR WIDENED",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "        and after == {**before, \"adopted\": True}\n",
+      "with": "        and after.get(\"adopted\") is True\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_constitution_version_gate_and_loading_limits": {
+    "defect": "Record validation never refuses",
+    "expect": "failed",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "    if not condition:\n        raise Refusal(reason)",
+      "with": "    return"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_converter_reports_each_renamed_line_and_never_leaves_a_link_to_nothing": {
+    "defect": "The converter renames the old constitution in a sentence that names both files",
+    "expect": "CONVERTER RENAMED A TWO-NAME SENTENCE, HID A REWRITE OR LEFT AN EMPTY LINK",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator_transition.py",
+      "replace": "        if relative.endswith(\".md\") and \"AGENTS.md\" in line:\n",
+      "with": "        if False:\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_methodology_close_cannot_bypass_the_lessons_contract": {
+    "defect": "Disable the append-boundary refusal of a bare methodology close",
+    "expect": "METHODOLOGY CLOSE BYPASSED LESSONS OR VALID RECORD REFUSED",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "                and \"\u2014 PARK\" not in block.header\n",
+      "with": "                and \"\u2014 PARK\" not in block.header\n                and False\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_portable_rehearsal_preserves_source_and_guards": {
+    "defect": "Record validation never refuses",
+    "expect": "failed",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "    if not condition:\n        raise Refusal(reason)",
+      "with": "    return"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_preflight_lists_source_releases_the_recipient_has_not_recorded": {
+    "defect": "Report every declared release as unrecorded",
+    "expect": "RELEASE GAP MISREPORTED OR MALFORMED PROVENANCE ACCEPTED",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "            if recorded is None\n",
+      "with": "            if True\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_retrofit_rehearsal_preserves_narrative_history": {
+    "defect": "Remove the retrofit dispatch so a narrative-only project is rehearsed as if it had canonical history",
+    "expect": "RETROFIT HISTORY OR REFUSAL CONTRACT LOST",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "        if config.get(\"mode\") == \"retrofit\":\n",
+      "with": "        if False:\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_transfer_ancestry_names_the_nearest_revision_and_recipient_lines": {
+    "defect": "Report the newest source revision as every file's ancestor",
+    "expect": "TRANSFER ANCESTRY MISREAD THE RECIPIENT",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "            if nearest is None or distance < nearest[0]:\n",
+      "with": "            if nearest is None:\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_transfer_equivalence_for_existing_product": {
+    "defect": "Require an adopted donor even for capability learning",
+    "expect": "TRANSFER EQUIVALENCE OR REFUSAL CONTRACT LOST",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "        intent == \"capability\" or donor_state == \"declared-adopted\",\n",
+      "with": "        donor_state == \"declared-adopted\",\n"
+    }
+  },
+  "pytest:tests/test_multioperator.py::test_transition_and_maintenance_refuse_false_state": {
+    "defect": "Record validation never refuses",
+    "expect": "failed",
+    "plant": {
+      "path": "lib/agentic_starter/multioperator.py",
+      "replace": "    if not condition:\n        raise Refusal(reason)",
+      "with": "    return"
+    }
+  },
+  "pytest:tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation0-tailnet unavailable]": {
+    "command": "./bin/test 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation0-tailnet unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation1-owner unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation2-HTTPS unavailable]' tests/test_remote.py::test_native_legacy_status_failure_does_not_block_desktop -v -n 0 --tb=short",
+    "defect": "Native setup loses the actual state/owner/certificate refusal reason and hung-query diagnostic, reporting a generic setup failure instead.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        except RemoteError as exc:\n            self._report(str(exc))",
+      "with": "        except RemoteError as exc:\n            self._report(\"setup failed\")"
+    }
+  },
+  "pytest:tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation1-owner unavailable]": {
+    "command": "./bin/test 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation0-tailnet unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation1-owner unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation2-HTTPS unavailable]' tests/test_remote.py::test_native_legacy_status_failure_does_not_block_desktop -v -n 0 --tb=short",
+    "defect": "Native setup loses the actual state/owner/certificate refusal reason and hung-query diagnostic, reporting a generic setup failure instead.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        except RemoteError as exc:\n            self._report(str(exc))",
+      "with": "        except RemoteError as exc:\n            self._report(\"setup failed\")"
+    }
+  },
+  "pytest:tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation2-HTTPS unavailable]": {
+    "command": "./bin/test 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation0-tailnet unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation1-owner unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation2-HTTPS unavailable]' tests/test_remote.py::test_native_legacy_status_failure_does_not_block_desktop -v -n 0 --tb=short",
+    "defect": "Native setup loses the actual state/owner/certificate refusal reason and hung-query diagnostic, reporting a generic setup failure instead.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        except RemoteError as exc:\n            self._report(str(exc))",
+      "with": "        except RemoteError as exc:\n            self._report(\"setup failed\")"
+    }
+  },
+  "pytest:tests/test_remote.py::test_native_legacy_status_failure_does_not_block_desktop": {
+    "command": "./bin/test 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation0-tailnet unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation1-owner unavailable]' 'tests/test_remote.py::test_native_legacy_identity_validation_unchanged[mutation2-HTTPS unavailable]' tests/test_remote.py::test_native_legacy_status_failure_does_not_block_desktop -v -n 0 --tb=short",
+    "defect": "Native setup loses the actual state/owner/certificate refusal reason and hung-query diagnostic, reporting a generic setup failure instead.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        except RemoteError as exc:\n            self._report(str(exc))",
+      "with": "        except RemoteError as exc:\n            self._report(\"setup failed\")"
+    }
+  },
+  "pytest:tests/test_remote.py::test_ordinary_config_never_reads_native_or_starts_legacy": {
+    "command": "./bin/test tests/test_remote.py::test_ordinary_config_never_reads_native_or_starts_legacy -v -n 0 --tb=short",
+    "defect": "Ordinary startup falls back to native machine configuration instead of requiring its separate standalone file.",
+    "expect": "legacy standalone configuration unsupported",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if standalone or not native:\n        return ordinary",
+      "with": "    if standalone:\n        return ordinary"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_actual_owner_process_exit_revokes_native_listener": {
+    "command": "./bin/test tests/test_remote_helper.py::test_actual_owner_process_exit_revokes_native_listener -v -n 0 --tb=short",
+    "defect": "A native dialog retains its listener for1.5seconds after its actual Python owner exits, violating the original one-second revocation assertion; finally observes exact-child natural cleanup.",
+    "expect": "owner death left the native socket alive",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            } catch { Darwin.exit(1) } // EOF revokes the listener and every in-flight socket.",
+      "with": "            } catch { usleep(1_500_000); Darwin.exit(1) } // Delayed channel revocation."
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_binary_decoder_rejects_unbounded_or_truncated_fields[\\x00\\x00\\x00\\x06\\x01\\x00\\x00\\x00\\x00\\x00]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_binary_decoder_rejects_unbounded_or_truncated_fields[\\x00\\x00\\x00\\x06\\x01\\x00\\x00\\x00\\x00\\x00]' -v -n 0 --tb=short",
+    "defect": "The decoder silently ignores a truncated field-length prefix and returns an apparently valid frame.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "        if size - offset < 4:\n            raise ValueError(\"invalid helper field\")",
+      "with": "        if size - offset < 4:\n            break"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_binary_decoder_rejects_unbounded_or_truncated_fields[\\x00\\x02\\x00\\x01]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_binary_decoder_rejects_unbounded_or_truncated_fields[\\x00\\x02\\x00\\x01]' -v -n 0 --tb=short",
+    "defect": "The decoder reports an oversized frame header as a valid empty frame instead of refusing it.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "    if not 5 <= size <= FRAME_LIMIT:\n        raise ValueError(\"invalid helper frame\")",
+      "with": "    if not 5 <= size <= FRAME_LIMIT:\n        return (0, 0, [])"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers0]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers1]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers2]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers3]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers4]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers5]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers6]' 'tests/test_remote_helper.py::test_capability_and_sensitive_headers[headers7]' -v -n 0 --tb=short",
+    "defect": "Discard the result of HTTP request Host, proxy-header and marker admission.",
+    "expect": "200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            guard allowed(req) else { throw Failure.refused }\n",
+      "with": "            _ = allowed(req)\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_compile_failure_removes_only_new_partial_bundle_and_never_signs": {
+    "command": "./bin/test tests/test_remote_helper.py::test_compile_failure_removes_only_new_partial_bundle_and_never_signs -v -n 0 --tb=short",
+    "defect": "Leave the newly created partial app bundle after compiler failure.",
+    "expect": "not True",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/build.py",
+      "replace": "            shutil.rmtree(destination)\n",
+      "with": "            pass\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_compile_only_app_bundle_metadata_and_existing_output": {
+    "command": "./bin/test tests/test_remote_helper.py::test_compile_only_app_bundle_metadata_and_existing_output -v -n 0 --tb=short",
+    "defect": "Build an app bundle with the wrong fixed helper identifier.",
+    "expect": "com.wolfmcnally.fenric.helper",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/build.py",
+      "replace": "                        \"CFBundleIdentifier\": \"com.wolfmcnally.fenric.helper\",\n",
+      "with": "                        \"CFBundleIdentifier\": \"unrelated.helper\",\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_control_frame_corruption_closes_only_own_helper": {
+    "command": "./bin/test tests/test_remote_helper.py::test_control_frame_corruption_closes_only_own_helper -v -n 0 --tb=short",
+    "defect": "The native channel silently ignores an unknown response identifier instead of revoking only its own dialog on protocol corruption.",
+    "expect": "TimeoutExpired",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "                    try require(waiter != nil && (20...22).contains(frame.tag))",
+      "with": "                    if waiter == nil { continue }\n                    try require((20...22).contains(frame.tag))"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_duplicates_origin_body_and_strict_raw_json": {
+    "command": "./bin/test tests/test_remote_helper.py::test_duplicates_origin_body_and_strict_raw_json -v -n 0 --tb=short",
+    "defect": "The helper response claims a malformed or schema-rejected action was accepted even when dispatch refused it.",
+    "expect": "assert 200 == 403",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "            self._reply(21, identifier, b\"1\" if accepted else b\"0\", *self._state(marker))",
+      "with": "            self._reply(21, identifier, b\"1\", *self._state(marker))"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_eof_helper_death_and_bounded_initialization_failure": {
+    "command": "./bin/test tests/test_remote_helper.py::test_eof_helper_death_and_bounded_initialization_failure -v -n 0 --tb=short",
+    "defect": "The Python client fails to revoke its local transport state after helper EOF/death even though the child has already exited.",
+    "expect": "assert False",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "        finally:\n            self.close()\n\n    def _watch(self)",
+      "with": "        finally:\n            pass\n\n    def _watch(self)"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_failed_selected_helper_setup_preserves_configuration": {
+    "command": "./bin/test tests/test_remote_helper.py::test_failed_selected_helper_setup_preserves_configuration -v -n 0 --tb=short",
+    "defect": "Failed helper setup overwrites the existing standalone configuration before reporting failure.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        raise RemoteError(probe.status[\"reason\"] if probe.status else \"setup failed\")",
+      "with": "        _save(config, standalone=True)\n        raise RemoteError(probe.status[\"reason\"] if probe.status else \"setup failed\")"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]' -v -n 0 --tb=short",
+    "defect": "Ignore the explicitly selected helper and borrow Python identity for incoming-permission attribution.",
+    "expect": "borrowed Python path",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if target is not None:\n        result.update(\n",
+      "with": "    target = None\n    if target is not None:\n        result.update(\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]' -v -n 0 --tb=short",
+    "defect": "Ignore the explicitly selected helper and borrow Python identity for incoming-permission attribution.",
+    "expect": "borrowed Python path",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if target is not None:\n        result.update(\n",
+      "with": "    target = None\n    if target is not None:\n        result.update(\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]' -v -n 0 --tb=short",
+    "defect": "Ignore the explicitly selected helper and borrow Python identity for incoming-permission attribution.",
+    "expect": "borrowed Python path",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if target is not None:\n        result.update(\n",
+      "with": "    target = None\n    if target is not None:\n        result.update(\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]' -v -n 0 --tb=short",
+    "defect": "Ignore the explicitly selected helper and borrow Python identity for incoming-permission attribution.",
+    "expect": "borrowed Python path",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if target is not None:\n        result.update(\n",
+      "with": "    target = None\n    if target is not None:\n        result.update(\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]' -v -n 0 --tb=short",
+    "defect": "Ignore the explicitly selected helper and borrow Python identity for incoming-permission attribution.",
+    "expect": "borrowed Python path",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if target is not None:\n        result.update(\n",
+      "with": "    target = None\n    if target is not None:\n        result.update(\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[executable-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[bundle-True]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-False]' 'tests/test_remote_helper.py::test_firewall_attribution_is_to_selected_helper_not_python[identifier-True]' -v -n 0 --tb=short",
+    "defect": "Ignore the explicitly selected helper and borrow Python identity for incoming-permission attribution.",
+    "expect": "borrowed Python path",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "    if target is not None:\n        result.update(\n",
+      "with": "    target = None\n    if target is not None:\n        result.update(\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_full_dynamic_outer_html_unchanged_and_no_added_policy": {
+    "command": "./bin/test tests/test_remote_helper.py::test_native_pid_exclusively_owns_listener_and_parallel_lifetimes tests/test_remote_helper.py::test_full_dynamic_outer_html_unchanged_and_no_added_policy -v -n 0 --tb=short",
+    "defect": "Append an extra byte to the exact caller-selected outer HTML response.",
+    "expect": "assert b'",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "                    try reply(fd, 200, page, \"text/html; charset=utf-8\")\n",
+      "with": "                    try reply(fd, 200, page + Data([0]), \"text/html; charset=utf-8\")\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_config_native_preservation_and_python_reselection": {
+    "command": "./bin/test tests/test_remote_helper.py::test_helper_config_native_preservation_and_python_reselection -v -n 0 --tb=short",
+    "defect": "Native configuration incorrectly admits an ordinary helper selector, mixing standalone executable choice into the admitted legacy identity path.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        if not native and direct and \"helper\" in value:",
+      "with": "        if \"helper\" in value:"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[/missing/helper]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[None]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[relative/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[/missing/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[directory]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[not-executable]' -v -n 0 --tb=short",
+    "defect": "Accept an explicit helper selection without validating absolute, existing executable-file identity.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            value[\"helper\"] = str(_helper_executable(value[\"helper\"]))\n",
+      "with": "            value[\"helper\"] = str(value[\"helper\"])\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[None]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[None]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[relative/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[/missing/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[directory]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[not-executable]' -v -n 0 --tb=short",
+    "defect": "Accept an explicit helper selection without validating absolute, existing executable-file identity.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            value[\"helper\"] = str(_helper_executable(value[\"helper\"]))\n",
+      "with": "            value[\"helper\"] = str(value[\"helper\"])\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[directory]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[None]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[relative/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[/missing/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[directory]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[not-executable]' -v -n 0 --tb=short",
+    "defect": "Accept an explicit helper selection without validating absolute, existing executable-file identity.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            value[\"helper\"] = str(_helper_executable(value[\"helper\"]))\n",
+      "with": "            value[\"helper\"] = str(value[\"helper\"])\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[not-executable]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[None]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[relative/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[/missing/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[directory]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[not-executable]' -v -n 0 --tb=short",
+    "defect": "Accept an explicit helper selection without validating absolute, existing executable-file identity.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            value[\"helper\"] = str(_helper_executable(value[\"helper\"]))\n",
+      "with": "            value[\"helper\"] = str(value[\"helper\"])\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[relative/helper]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[None]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[relative/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[/missing/helper]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[directory]' 'tests/test_remote_helper.py::test_helper_config_rejects_invalid_explicit_selection[not-executable]' -v -n 0 --tb=short",
+    "defect": "Accept an explicit helper selection without validating absolute, existing executable-file identity.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            value[\"helper\"] = str(_helper_executable(value[\"helper\"]))\n",
+      "with": "            value[\"helper\"] = str(value[\"helper\"])\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_helper_nonmac_preflight_uses_selected_path_only": {
+    "command": "./bin/test tests/test_remote_helper.py::test_helper_nonmac_preflight_uses_selected_path_only -v -n 0 --tb=short",
+    "defect": "Non-macOS diagnostic attributes the selected helper listener to Python instead of the actual configured executable.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            executable=str(target) if target is not None else os.path.realpath(sys.executable),",
+      "with": "            executable=os.path.realpath(sys.executable),"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]' -v -n 0 --tb=short",
+    "defect": "Invent a declared app identity after helper bundle metadata fails validation.",
+    "expect": "unregistered",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            # declaration must stay unknown without hiding independent ALF state.\n            pass\n",
+      "with": "            # declaration must stay unknown without hiding independent ALF state.\n            result[\"application_identifier\"] = \"com.wolfmcnally.fenric.helper\"\n            result[\"identity_basis\"] = \"declared-bundle-metadata\"\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]' -v -n 0 --tb=short",
+    "defect": "Invent a declared app identity after helper bundle metadata fails validation.",
+    "expect": "unregistered",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            # declaration must stay unknown without hiding independent ALF state.\n            pass\n",
+      "with": "            # declaration must stay unknown without hiding independent ALF state.\n            result[\"application_identifier\"] = \"com.wolfmcnally.fenric.helper\"\n            result[\"identity_basis\"] = \"declared-bundle-metadata\"\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]' -v -n 0 --tb=short",
+    "defect": "Invent a declared app identity after helper bundle metadata fails validation.",
+    "expect": "unregistered",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            # declaration must stay unknown without hiding independent ALF state.\n            pass\n",
+      "with": "            # declaration must stay unknown without hiding independent ALF state.\n            result[\"application_identifier\"] = \"com.wolfmcnally.fenric.helper\"\n            result[\"identity_basis\"] = \"declared-bundle-metadata\"\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]' -v -n 0 --tb=short",
+    "defect": "Invent a declared app identity after helper bundle metadata fails validation.",
+    "expect": "unregistered",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            # declaration must stay unknown without hiding independent ALF state.\n            pass\n",
+      "with": "            # declaration must stay unknown without hiding independent ALF state.\n            result[\"application_identifier\"] = \"com.wolfmcnally.fenric.helper\"\n            result[\"identity_basis\"] = \"declared-bundle-metadata\"\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]' -v -n 0 --tb=short",
+    "defect": "Invent a declared app identity after helper bundle metadata fails validation.",
+    "expect": "unregistered",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            # declaration must stay unknown without hiding independent ALF state.\n            pass\n",
+      "with": "            # declaration must stay unknown without hiding independent ALF state.\n            result[\"application_identifier\"] = \"com.wolfmcnally.fenric.helper\"\n            result[\"identity_basis\"] = \"declared-bundle-metadata\"\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[missing]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[invalid]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[broken-xml]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[large]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[mismatch]' 'tests/test_remote_helper.py::test_malformed_helper_identity_stays_unknown_but_exact_path_and_global_block_survive[misplaced]' -v -n 0 --tb=short",
+    "defect": "Invent a declared app identity after helper bundle metadata fails validation.",
+    "expect": "unregistered",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            # declaration must stay unknown without hiding independent ALF state.\n            pass\n",
+      "with": "            # declaration must stay unknown without hiding independent ALF state.\n            result[\"application_identifier\"] = \"com.wolfmcnally.fenric.helper\"\n            result[\"identity_basis\"] = \"declared-bundle-metadata\"\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[count-bound]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[count-bound]' -v -n 0 --tb=short",
+    "defect": "Native initialization admits more than the bounded 4096 selected resources.",
+    "expect": "TimeoutExpired",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "frame.fields.count == 2 && resources.count < 4096 && !filesPath.isEmpty",
+      "with": "frame.fields.count == 2 && resources.count < 8192 && !filesPath.isEmpty"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[duplicate]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[duplicate]' -v -n 0 --tb=short",
+    "defect": "Native initialization overwrites a selected manifest member instead of refusing duplicate names.",
+    "expect": "TimeoutExpired",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "            try require(member(name) && resources[key] == nil &&",
+      "with": "            try require(member(name) &&"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[frame-bound]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[frame-bound]' -v -n 0 --tb=short",
+    "defect": "Native initialization waits for an oversized control frame instead of rejecting its declared length promptly.",
+    "expect": "TimeoutExpired",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "func receive(_ fd: Int32) throws -> Frame {\n    let count = integer(try exact(fd, 4), 0)\n    try require(count >= 5 && count <= frameLimit)",
+      "with": "func receive(_ fd: Int32) throws -> Frame {\n    let count = integer(try exact(fd, 4), 0)\n    try require(count >= 5 && count <= frameLimit * 2)"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[small-file-bound]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_native_initialization_rejects_invalid_snapshot[small-file-bound]' -v -n 0 --tb=short",
+    "defect": "Native initialization accepts an ordinary selected file beyond the preserved 16 MiB per-file bound.",
+    "expect": "TimeoutExpired",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "? 64 * 1024 * 1024 : 16 * 1024 * 1024",
+      "with": "? 64 * 1024 * 1024 : 32 * 1024 * 1024"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_native_pid_exclusively_owns_listener_and_parallel_lifetimes": {
+    "command": "./bin/test tests/test_remote_helper.py::test_native_pid_exclusively_owns_listener_and_parallel_lifetimes tests/test_remote_helper.py::test_full_dynamic_outer_html_unchanged_and_no_added_policy -v -n 0 --tb=short",
+    "defect": "Append an extra byte to the exact caller-selected outer HTML response.",
+    "expect": "assert b'",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "                    try reply(fd, 200, page, \"text/html; charset=utf-8\")\n",
+      "with": "                    try reply(fd, 200, page + Data([0]), \"text/html; charset=utf-8\")\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_nonmatching_client_and_server_uid_observations_are_refused[0]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_nonmatching_client_and_server_uid_observations_are_refused[0]' 'tests/test_remote_helper.py::test_nonmatching_client_and_server_uid_observations_are_refused[502]' -v -n 0 --tb=short",
+    "defect": "The client admits a helper peer whose observed UID differs from the calling account.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "        or uid.value != os.getuid()\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_nonmatching_client_and_server_uid_observations_are_refused[502]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_nonmatching_client_and_server_uid_observations_are_refused[0]' 'tests/test_remote_helper.py::test_nonmatching_client_and_server_uid_observations_are_refused[502]' -v -n 0 --tb=short",
+    "defect": "The client admits a helper peer whose observed UID differs from the calling account.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "        or uid.value != os.getuid()\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_normal_cli_explicit_service_selection_has_no_direct_fallback": {
+    "command": "./bin/test tests/test_remote_helper.py::test_normal_cli_explicit_service_selection_has_no_direct_fallback -v -n 0 --tb=short",
+    "defect": "Setup silently drops the explicitly chosen resident service endpoint from saved configuration, allowing subsequent direct-child selection.",
+    "expect": "KeyError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "            json.dump(value, handle)",
+      "with": "            json.dump({key: item for key, item in value.items() if key != \"helper_socket\"}, handle)"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_normal_cli_setup_and_engine_use_selected_helper_only": {
+    "command": "./bin/test tests/test_remote_helper.py::test_normal_cli_setup_and_engine_use_selected_helper_only -v -n 0 --tb=short",
+    "defect": "An explicitly selected native helper is ignored and ordinary startup attempts a Python HTTP listener instead.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "                if helper is not None:\n                    from fenric.remote_helper import HelperTransport",
+      "with": "                if False:\n                    from fenric.remote_helper import HelperTransport"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_one_sink_replay_and_no_answer_response": {
+    "command": "./bin/test tests/test_remote_helper.py::test_one_sink_replay_and_no_answer_response -v -n 0 --tb=short",
+    "defect": "Helper state hides settlement elsewhere from a second page after the winning action.",
+    "expect": "assert False",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "            b\"1\" if value[\"settled_elsewhere\"] else b\"0\",",
+      "with": "            b\"0\","
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_remote_check_requires_valid_enabled_ordinary_config": {
+    "command": "./bin/test tests/test_remote_helper.py::test_remote_check_requires_valid_enabled_ordinary_config -v -n 0 --tb=short",
+    "defect": "Remote check reports a disabled configured backend as absent, losing its explicit disabled state.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        label = \"not-configured\" if config is None else \"disabled\"",
+      "with": "        label = \"not-configured\""
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_broker_idle_pid_cpu_rss_and_no_tcp": {
+    "command": "./bin/test tests/test_remote_helper.py::test_resident_broker_idle_pid_cpu_rss_and_no_tcp -v -n 0 --tb=short",
+    "defect": "An idle newly started resident broker reports quiesced and refuses dialogs before any authorized quiesce request.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "    var quiesced = false",
+      "with": "    var quiesced = true"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_lifetime_lock_and_inode_only_cleanup": {
+    "command": "./bin/test tests/test_remote_helper.py::test_resident_lifetime_lock_and_inode_only_cleanup -v -n 0 --tb=short",
+    "defect": "Broker termination removes a replacement UDS inode it never owned instead of cleaning up only its own exact endpoint.",
+    "expect": "FileNotFoundError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "        if lstat(endpoint, &current) == 0 && current.st_dev == identity.st_dev &&\n            current.st_ino == identity.st_ino { unlink(endpoint) }",
+      "with": "        _ = identity\n        if lstat(endpoint, &current) == 0 { unlink(endpoint) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_recovers_only_stale_socket_and_retains_lock": {
+    "command": "./bin/test tests/test_remote_helper.py::test_resident_recovers_only_stale_socket_and_retains_lock -v -n 0 --tb=short",
+    "defect": "A proved stale private UDS cannot be recovered despite holding the exact owned lifetime lock.",
+    "expect": "resident startup refused",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "        try require(unlink(socketPath) == 0)",
+      "with": "        throw Failure.refused"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[regular]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[wrong-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[live]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[parent-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-mode]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-symlink]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-fifo]' 'tests/test_remote_helper.py::test_resident_refuses_conflicting_endpoint_or_lock_without_mutation[lock-hardlink]' -v -n 0 --tb=short",
+    "defect": "A resident ownership refusal exits with an unexpected failure code rather than the documented ordinary refusal status; every conflicting endpoint/lock case explicitly requires that status.",
+    "expect": "assert 2 == 1",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "do { try run() } catch { Darwin.exit(1) }",
+      "with": "do { try run() } catch { Darwin.exit(2) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_resolved_selection_is_same_for_preflight_and_launch": {
+    "command": "./bin/test tests/test_remote_helper.py::test_resolved_selection_is_same_for_preflight_and_launch -v -n 0 --tb=short",
+    "defect": "Startup re-resolves a mutable selected symlink after preflight, launching a different executable than was inspected.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "                        executable=helper,",
+      "with": "                        executable=Path(config[\"helper\"]),"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_selected_helper_failure_and_budget_have_no_python_fallback": {
+    "command": "./bin/test tests/test_remote_helper.py::test_selected_helper_failure_and_budget_have_no_python_fallback -v -n 0 --tb=short",
+    "defect": "A selected helper startup failure falsely publishes an available URL without a usable transport.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "        except Exception:\n            self._report(\"setup failed\")\n        finally:",
+      "with": "        except Exception:\n            self._report(\"setup failed\", url=\"http://unavailable.invalid:1/invalid\")\n        finally:"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_selected_helper_gets_only_remaining_setup_budget": {
+    "command": "./bin/test tests/test_remote_helper.py::test_selected_helper_gets_only_remaining_setup_budget -v -n 0 --tb=short",
+    "defect": "Helper startup gets a fresh full budget after preflight instead of only remaining setup time.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "                        setup_seconds=remaining,",
+      "with": "                        setup_seconds=self.budget,"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_selected_names_use_exact_utf8_not_unicode_equivalence": {
+    "command": "./bin/test tests/test_remote_helper.py::test_selected_names_use_exact_utf8_not_unicode_equivalence -v -n 0 --tb=short",
+    "defect": "Manifest resource registration normalizes UTF-8 names, conflating distinct canonically equivalent selected members.",
+    "expect": "RuntimeError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "let key = Data(name.utf8)",
+      "with": "let key = Data(name.precomposedStringWithCanonicalMapping.utf8)"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[audio/wav]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[audio/wav]' 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/mp4]' 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/webm]' -v -n 0 --tb=short",
+    "defect": "Reject every nonempty valid selected-media byte-range request as unsatisfiable.",
+    "expect": "416 == 206",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "    guard value.utf8.count <= 128, let equal = value.firstIndex(of: \"=\") else { return nil }\n",
+      "with": "    guard value.utf8.count == 0, let equal = value.firstIndex(of: \"=\") else { return nil }\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/mp4]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[audio/wav]' 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/mp4]' 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/webm]' -v -n 0 --tb=short",
+    "defect": "Reject every nonempty valid selected-media byte-range request as unsatisfiable.",
+    "expect": "416 == 206",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "    guard value.utf8.count <= 128, let equal = value.firstIndex(of: \"=\") else { return nil }\n",
+      "with": "    guard value.utf8.count == 0, let equal = value.firstIndex(of: \"=\") else { return nil }\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/webm]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[audio/wav]' 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/mp4]' 'tests/test_remote_helper.py::test_selected_resource_ranges_policy_and_snapshot[video/webm]' -v -n 0 --tb=short",
+    "defect": "Reject every nonempty valid selected-media byte-range request as unsatisfiable.",
+    "expect": "416 == 206",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "    guard value.utf8.count <= 128, let equal = value.firstIndex(of: \"=\") else { return nil }\n",
+      "with": "    guard value.utf8.count == 0, let equal = value.firstIndex(of: \"=\") else { return nil }\n"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_service_concurrent_starts_and_quiesce_share_one_boundary": {
+    "command": "./bin/test tests/test_remote_helper.py::test_service_concurrent_starts_and_quiesce_share_one_boundary -v -n 0 --tb=short",
+    "defect": "A malformed short UDS request terminates the resident broker instead of closing only that client; valid concurrent dialog handling must survive it.",
+    "expect": "FileNotFoundError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "        } catch { /* Fixed close-only refusal; no request values or diagnostics. */ }",
+      "with": "        } catch { throw Failure.refused }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_service_rejects_wrong_owner_metadata_observation[parent]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_service_rejects_wrong_owner_metadata_observation[parent]' 'tests/test_remote_helper.py::test_service_rejects_wrong_owner_metadata_observation[socket]' -v -n 0 --tb=short",
+    "defect": "The client attempts a UDS connection before rejecting a foreign-owned parent or socket.",
+    "expect": "ConnectionRefusedError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "            or info.st_uid != os.getuid()\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_service_rejects_wrong_owner_metadata_observation[socket]": {
+    "command": "./bin/test 'tests/test_remote_helper.py::test_service_rejects_wrong_owner_metadata_observation[parent]' 'tests/test_remote_helper.py::test_service_rejects_wrong_owner_metadata_observation[socket]' -v -n 0 --tb=short",
+    "defect": "The client attempts a UDS connection before rejecting a foreign-owned parent or socket.",
+    "expect": "ConnectionRefusedError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "            or info.st_uid != os.getuid()\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_service_spawn_failure_and_malformed_client_leave_no_worker": {
+    "command": "./bin/test tests/test_remote_helper.py::test_service_spawn_failure_and_malformed_client_leave_no_worker -v -n 0 --tb=short",
+    "defect": "Broker records a worker even when posix_spawn fails, poisoning future reaping and idle status.",
+    "expect": "FileNotFoundError",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "                if spawned == 0 { workers.insert(pid) }",
+      "with": "                if spawned == 0 { workers.insert(pid) } else { workers.insert(getpid()) }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_service_worker_ownership_reaping_and_atomic_idle_quiesce": {
+    "command": "./bin/test tests/test_remote_helper.py::test_service_worker_ownership_reaping_and_atomic_idle_quiesce -v -n 0 --tb=short",
+    "defect": "Broker fails to register a successfully spawned dialog worker and reports idle while its child owns a live HTTP listener.",
+    "expect": "assert",
+    "failure_exit": 1,
+    "plant": {
+      "path": "native/remote-helper/main.swift",
+      "replace": "                if spawned == 0 { workers.insert(pid) }",
+      "with": "                if spawned == 0 { _ = pid }"
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_slow_sink_keeps_state_revocation_and_close_responsive": {
+    "command": "./bin/test tests/test_remote_helper.py::test_slow_sink_keeps_state_revocation_and_close_responsive -v -n 0 --tb=short",
+    "defect": "Helper state falsely labels another page as the winner while the sink is still in progress.",
+    "expect": "assert False is",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote_helper.py",
+      "replace": "            b\"1\" if value[\"settled_elsewhere\"] else b\"0\",",
+      "with": "            b\"0\","
+    }
+  },
+  "pytest:tests/test_remote_helper.py::test_socket_selection_requires_explicit_helper": {
+    "command": "./bin/test tests/test_remote_helper.py::test_socket_selection_requires_explicit_helper -v -n 0 --tb=short",
+    "defect": "Configuration accepts a helper_socket without a selected helper executable, leaving backend ownership undefined.",
+    "expect": "DID NOT RAISE",
+    "failure_exit": 1,
+    "plant": {
+      "path": "fenric/remote.py",
+      "replace": "                \"helper\" not in value\n                or not isinstance(value[\"helper_socket\"], str)",
+      "with": "                not isinstance(value[\"helper_socket\"], str)"
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_a_command_family_is_inventoried_and_selected_for_its_own_runner": {
+    "defect": "Drop command-kind selectors from the printed selection",
+    "expect": "NATIVE-RUNNER FAMILY NOT SELECTED OR NOT INVENTORIED",
+    "plant": {
+      "path": "lib/agentic_starter/test_governance.py",
+      "replace": "                            print(\"command \" + str(selector))\n",
+      "with": "                            pass\n"
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_a_refused_liveness_probe_is_settled_before_a_finished_command_is_called_incomplete": {
+    "defect": "Count a refused liveness probe as a live child at once, without probing again",
+    "expect": "REFUSED PROBE MISREAD",
+    "plant": {
+      "path": "lib/agentic_starter/test_runner.py",
+      "replace": "            if time.monotonic() >= deadline:\n                return True\n",
+      "with": "            if True:\n                return True\n"
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_admit_records_a_catch_up_that_retires_one_proof_while_another_arrives": {
+    "defect": "Admission ignores the retirements supplied with the arriving proofs",
+    "expect": "CATCH-UP COULD NOT RECORD A RETIREMENT AND AN ARRIVAL TOGETHER",
+    "plant": {
+      "path": "lib/agentic_starter/test_governance.py",
+      "replace": "{\"families\": families, \"records\": [*retirements, *records]}",
+      "with": "{\"families\": families, \"records\": records}"
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_admit_records_a_proof_only_after_seeing_it_fail_and_restoring_the_tree": {
+    "defect": "Abort the witness instead of finishing it",
+    "expect": "ADMIT RECORDED AN UNSEEN FAILURE, LEFT A DEFECT PLANTED OR LOST A RECEIPT",
+    "plant": {
+      "path": "lib/agentic_starter/test_governance.py",
+      "replace": "        witness_finish(root)\n        records.append(",
+      "with": "        witness_abort(root)\n        records.append("
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_admit_refuses_before_witnessing_and_replays_a_recorded_defect": {
+    "defect": "Proceed to witnessing even when the finished ledger could not be recorded",
+    "expect": "nothing was witnessed",
+    "plant": {
+      "path": "lib/agentic_starter/test_governance.py",
+      "replace": "    if blocking:\n",
+      "with": "    if False:\n"
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_fixture_repositories_never_sign_whatever_the_machine_configures": {
+    "defect": "Test setup leaves fixture repositories on the machine's signing configuration",
+    "expect": "FIXTURE REPOSITORY SIGNED",
+    "plant": {
+      "path": "tests/conftest.py",
+      "replace": "isolate_fixture_git_signing(os.environ)\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_parallel_pytest_keeps_coverage_isolation_and_failure_truth": {
+    "defect": "The synthetic parallel fixture requires three ready markers from two workers, so the parallel run under the real supervisor fails and the contract assertion must report it.",
+    "expect": "AssertionError: PARALLEL CONTRACT FAILED",
+    "plant": {
+      "path": "tests/test_test_governance.py",
+      "replace": "    assert len(list(ROOT.glob(\"ready-*\"))) == 2, \"PARALLEL WORK WAS SERIALIZED\"",
+      "with": "    assert len(list(ROOT.glob(\"ready-*\"))) == 3, \"PARALLEL WORK WAS SERIALIZED\""
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_reuse_runs_only_what_changed_since_a_proven_tree_and_everything_when_unsure": {
+    "defect": "Have the reuse lane select no family whatever changed",
+    "expect": "REUSE SKIPPED AN AFFECTED FAMILY OR RERAN AN UNAFFECTED ONE",
+    "plant": {
+      "path": "lib/agentic_starter/test_governance.py",
+      "replace": "        return _families_for_changes(root, families, changed, [])\n",
+      "with": "        return [], None\n"
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_script_environments_are_prepared_in_the_cache_the_caller_names": {
+    "defect": "Preparation ignores the environment its caller names",
+    "expect": "SCRIPT ENVIRONMENT BUILT IN THE WRONG CACHE",
+    "plant": {
+      "path": "lib/agentic_starter/test_runner.py",
+      "replace": "            env=None if environment is None else dict(environment),\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_test_governance.py::test_script_tool_environments_are_built_before_parallel_workers_start": {
+    "defect": "The supervised runner starts parallel workers without preparing script tool environments",
+    "expect": "SCRIPT ENVIRONMENTS NOT PREPARED BEFORE WORKERS",
+    "plant": {
+      "path": "lib/agentic_starter/test_runner.py",
+      "replace": "        prepare_script_environments(root, arguments)\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_toolchain_entrypoints.py::test_a_declared_native_suite_is_a_second_lane_and_only_both_lanes_prove_the_tree": {
+    "defect": "The full run records the pytest lane's status and ignores a failed native lane",
+    "expect": "NATIVE SUITE WAS NOT A SECOND LANE, OR A TREE WAS PROVEN WITHOUT IT",
+    "plant": {
+      "path": "bin/test",
+      "replace": "    [[ \"$lanes_exit\" -ne 0 ]] || lanes_exit=\"$native_exit\"\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_toolchain_entrypoints.py::test_reuse_lane_runs_native_runner_families_and_nothing_when_nothing_changed": {
+    "defect": "Skip selected native-runner families in the test entry point",
+    "expect": "REUSE LANE SKIPPED A NATIVE-RUNNER FAMILY OR RAN TESTS WHEN NOTHING CHANGED",
+    "plant": {
+      "path": "bin/test",
+      "replace": "    \"$repo_root/bin/test\" \"${command_words[@]}\" || return $?\n",
+      "with": "    :\n"
+    }
+  },
+  "pytest:tests/test_toolchain_entrypoints.py::test_the_native_suite_runs_supervised_with_its_arguments_and_never_signs": {
+    "defect": "The native lane runs its suite on the machine's signing configuration",
+    "expect": "NATIVE SUITE RAN UNSUPERVISED, LOST ITS SELECTION OR SIGNED FIXTURE COMMITS",
+    "plant": {
+      "path": "lib/agentic_starter/native_suite.py",
+      "replace": "        isolate_fixture_git_signing(os.environ)\n",
+      "with": ""
+    }
+  },
+  "pytest:tests/test_toolchain_entrypoints.py::test_wrapper_run_excludes_runtime_state_from_dropbox_sync": {
+    "defect": "Drop the sync-exclusion call from the shared toolchain initialiser",
+    "expect": "RUNTIME STATE NOT SYNC-EXCLUDED",
+    "plant": {
+      "path": "bin/_python-toolchain",
+      "replace": "  python_toolchain_exclude_runtime_state_from_sync || return $?\n",
+      "with": ""
+    }
+  }
+}

@@ -663,7 +663,8 @@ sys.exit(1)
             return direct.open(request, timeout=timeout)
 
     monkeypatch.setattr(remote.urllib.request, "build_opener", lambda *args: Proxy())
-    monkeypatch.setattr(remote, "SETUP_SECONDS", 0.8)
+    # Spawned stand-ins need room on a loaded machine; dialog() still waits 3 s for the status.
+    monkeypatch.setattr(remote, "SETUP_SECONDS", 2.0)
     monkeypatch.setattr(remote, "PROBE_SECONDS", 1)
     monkeypatch.setattr(remote, "TERMINAL_SECONDS", 0.1)
     # The constructor default is production's 4s; hang proof uses its real budget.
@@ -1304,12 +1305,14 @@ def test_remote_desktop_race_stores_once_and_replays(tailnet, tmp_path, capfd):
 
 
 def test_visits_touch_timeout_and_caller_cancel_share_clock(tailnet, monkeypatch):
-    monkeypatch.setattr(backend, "HARD_LIMIT_SECONDS", 1.5)
+    # The dialog clock must outlast remote setup on a loaded machine; every bound below keeps
+    # its original proportion to the dialog timeout.
+    monkeypatch.setattr(backend, "HARD_LIMIT_SECONDS", 6.0)
     monkeypatch.setattr(backend, "SAFETY_NET_SECONDS", 0.02)
     monkeypatch.setattr(backend, "POLL_SECONDS", 0.01)
     cancel = threading.Event()
     renderer, transport, thread, answers, _ = dialog(
-        tailnet, {**CONFIRM, "timeout": 0.6}, cancel=cancel
+        tailnet, {**CONFIRM, "timeout": 2.4}, cancel=cancel
     )
     try:
         before = renderer.session.state()["remaining"]
@@ -1323,7 +1326,7 @@ def test_visits_touch_timeout_and_caller_cancel_share_clock(tailnet, monkeypatch
             )[0]
             == 200
         )
-        time.sleep(max(0, renderer.session.started + 0.63 - time.monotonic()))
+        time.sleep(max(0, renderer.session.started + 2.43 - time.monotonic()))
         assert not renderer.session.done.is_set()
         assert renderer.session.state()["touched"] is True
         assert (
@@ -1338,8 +1341,8 @@ def test_visits_touch_timeout_and_caller_cancel_share_clock(tailnet, monkeypatch
     finally:
         end(renderer, thread)
     assert answers[0].status == "cancelled"
-    renderer, _, thread, answers, _ = dialog(tailnet, {**CONFIRM, "timeout": 0.6})
-    assert renderer.session.done.wait(0.8)
+    renderer, _, thread, answers, _ = dialog(tailnet, {**CONFIRM, "timeout": 2.4})
+    assert renderer.session.done.wait(3.2)
     end(renderer, thread)
     assert answers[0].detail == "timed out"
 
@@ -1449,8 +1452,34 @@ while True: time.sleep(1)
 
 
 def test_ordinary_config_never_reads_native_or_starts_legacy(tailnet, monkeypatch, capfd):
+    import socket
+
     directory, config = tailnet
     original = remote.config_path(native=True).read_bytes()
+    process_calls, socket_calls = [], []
+    original_popen, original_socket = remote.subprocess.Popen, socket.socket
+
+    def observed_popen(*args, **kwargs):
+        process_calls.append(args[0])
+        return original_popen(*args, **kwargs)
+
+    def observed_socket(*args, **kwargs):
+        socket_calls.append(args)
+        return original_socket(*args, **kwargs)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(remote.subprocess, "Popen", observed_popen)
+        scoped.setattr(socket, "socket", observed_socket)
+        remote.off()
+        statuses = []
+        assert run(CONFIRM, backend=submits("yes"), remote_status=statuses.append).value is True
+        assert statuses[0]["reason"] == "disabled"
+        remote.config_path().unlink()
+        statuses.clear()
+        assert run(CONFIRM, backend=submits("yes"), remote_status=statuses.append).value is True
+        assert statuses[0]["reason"] == "not configured"
+        assert process_calls == [] and socket_calls == []
+        assert not (directory / "calls").exists()
     # The ordinary file is absent: even valid native configuration is not a fallback.
     assert remote.read_config() is None
     assert remote.read_config(native=True) == config
@@ -1500,17 +1529,54 @@ def test_native_legacy_identity_validation_unchanged(tailnet, mutation, expected
     info = json.loads((directory / "info.json").read_text())
     info.update(mutation)
     (directory / "info.json").write_text(json.dumps(info))
-    instance = remote.Remote(
-        build_page(validate_spec(CONFIRM)),
-        Session(60, lambda value: value, lambda value: "ok"),
-        https_only=True,
+    statuses = []
+
+    class AwaitStatus:
+        def show(self, page, session):
+            wait_for(lambda: bool(statuses))
+            return backend.Outcome(backend.SUBMITTED, {"action": "yes", "values": {}})
+
+    assert (
+        run(CONFIRM, backend=AwaitStatus(), remote_status=statuses.append, _https_only=True).value
+        is True
     )
-    instance.start()
+    assert statuses == [{"status": "unavailable", "url": None, "reason": expected}]
+
+
+def test_native_legacy_status_failure_does_not_block_desktop(tailnet, monkeypatch):
+    directory, config = tailnet
+    # Preserve the short hung-query bound independently of the loaded-machine setup budget.
+    monkeypatch.setattr(remote, "SETUP_SECONDS", 0.8)
+    statuses = []
+
+    class AwaitStatus:
+        def show(self, page, session):
+            wait_for(lambda: bool(statuses))
+            return backend.Outcome(backend.SUBMITTED, {"action": "yes", "values": {}})
+
+    (directory / "hang").touch()
     try:
-        wait_for(lambda: instance.status is not None)
-        assert instance.status == {"status": "unavailable", "url": None, "reason": expected}
+        started = time.monotonic()
+        assert (
+            run(
+                CONFIRM,
+                backend=AwaitStatus(),
+                remote_status=statuses.append,
+                _https_only=True,
+            ).value
+            is True
+        )
+        assert len(statuses) == 1 and statuses[0]["reason"] == "tailscale unavailable"
+        assert time.monotonic() - started < 2
     finally:
-        instance.close()
+        (directory / "hang").unlink()
+    save_native_fixture(dict(config, tailscale=str(directory / "missing")))
+    statuses.clear()
+    assert (
+        run(CONFIRM, backend=AwaitStatus(), remote_status=statuses.append, _https_only=True).value
+        is True
+    )
+    assert len(statuses) == 1 and statuses[0]["reason"] == "tailscale unavailable"
 
 
 def test_announcement_and_concurrent_ports_preserve_owned_lifecycle(tailnet, tmp_path, monkeypatch):

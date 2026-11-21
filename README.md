@@ -126,7 +126,7 @@ Fenric reports one early URL or fixed unavailable reason on stderr. Use `--remot
 
 - [Picture galleries and audio previews](docs/media.md): minimal recipes, image sizing, original tiny chime and private-link/result ownership; WAV support is not in released 0.2.0.
 
-- [Agent interaction guide](fenric/_guidance/fenric/guide.md): choosing a surface, approve/decline with comments, live-link handoff and truthful results. `fenric guidance read` prints this installed guide without setup; `fenric guidance read --skill` prints its optional skill entry point. Neither command installs instructions or changes permissions.
+- [Agent interaction guide](fenric/_guidance/guide.md): choosing a surface, approve/decline with comments, live-link handoff and truthful results. `fenric guidance read` prints this installed guide without setup; `fenric guidance read --skill` prints its optional skill entry point. Neither command installs instructions or changes permissions.
 - [Python API and tutorial](docs/api.md): public functions, results and isolated example boundaries.
 - [Install, update and remove](docs/install.md): existing tool managers, rollback and user-data preservation.
 - [Troubleshooting](docs/troubleshooting.md): fixed statuses, GUI/remote/toolchain failures and safe recovery.

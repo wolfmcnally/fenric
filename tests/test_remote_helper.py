@@ -436,21 +436,50 @@ def test_actual_owner_process_exit_revokes_native_listener(executable, tmp_path)
         check=True,
     )
     owned = json.loads(child.stdout)
-    deadline = time.monotonic() + 1
-    while True:
-        witness = subprocess.run(
-            [shutil.which("lsof"), "-nP", "-iTCP:" + str(owned["port"]), "-sTCP:LISTEN", "-Fp"],
-            capture_output=True,
-            text=True,
-            timeout=1,
-        )
-        if witness.returncode == 1 and not witness.stdout and not witness.stderr:
-            break
-        assert witness.returncode == 0, witness.stderr
-        assert time.monotonic() < deadline, "owner death left the native socket alive"
-        time.sleep(0.01)
-    with pytest.raises(OSError):
-        socket.create_connection(("127.0.0.1", owned["port"]), timeout=0.1)
+    try:
+        deadline = time.monotonic() + 1
+        while True:
+            witness = subprocess.run(
+                [
+                    shutil.which("lsof"),
+                    "-nP",
+                    "-a",
+                    "-p",
+                    str(owned["pid"]),
+                    "-iTCP:" + str(owned["port"]),
+                    "-sTCP:LISTEN",
+                    "-Fp",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=1,
+            )
+            if witness.returncode == 1 and not witness.stdout and not witness.stderr:
+                break
+            assert witness.returncode == 0, witness.stderr
+            assert time.monotonic() < deadline, "owner death left the native socket alive"
+            time.sleep(0.01)
+        with pytest.raises(OSError):
+            socket.create_connection(("127.0.0.1", owned["port"]), timeout=0.1)
+    finally:
+        # A deliberately broken revocation path must not leave this disposable
+        # child behind the guarded runner. Observe natural exit only: no signal,
+        # process-group retry, or authority over a different executable/account.
+        reap_deadline = time.monotonic() + 2
+        while True:
+            observed = subprocess.run(
+                ["/bin/ps", "-o", "uid=,comm=", "-p", str(owned["pid"])],
+                capture_output=True,
+                text=True,
+                timeout=1,
+            )
+            if observed.returncode == 1 and not observed.stdout and not observed.stderr:
+                break
+            assert observed.returncode == 0, observed.stderr
+            uid, command = observed.stdout.strip().split(maxsplit=1)
+            assert int(uid) == os.getuid() and command == str(executable)
+            assert time.monotonic() < reap_deadline, "owned synthetic child did not exit"
+            time.sleep(0.01)
 
 
 @pytest.mark.parametrize("failure", ["duplicate", "small-file-bound", "count-bound", "frame-bound"])

@@ -120,6 +120,7 @@ def _exchange(
     on_available: Any = None,
     on_request: Any = None,
     runner: Any = None,
+    frame_timeout: float = 3,
 ):
     renderer, peer = socket.socketpair()
     frames = []
@@ -131,7 +132,7 @@ def _exchange(
             if on_request is not None:
                 on_request(peer)
             while True:
-                frame = read_frame(peer, deadline=time.monotonic() + 3)
+                frame = read_frame(peer, deadline=time.monotonic() + frame_timeout)
                 frames.append(frame)
                 if frame["type"] == "availability" and on_available is not None:
                     on_available(peer, frame)
@@ -1405,7 +1406,7 @@ def test_secret_effect_and_receipt(
             "mode,name=sys.argv[2:]\n"
             "(directory/name).write_text(sys.stdin.read())\n"
             "with (directory/'calls').open('a') as calls: calls.write(name+'\\n')\n"
-            "if mode=='timeout': time.sleep(2)\n"
+            "if mode=='timeout': time.sleep(30)\n"
             "if name=='SECOND': sys.exit(1)\n"
         )
         message = _request(tmp_path / (mode + ".env"))
@@ -1460,7 +1461,8 @@ def test_secret_effect_and_receipt(
                 and not (directory / "calls").exists()
             )
         with monkeypatch.context() as scoped:
-            scoped.setattr("fenric.store.STORE_TIMEOUT_SECONDS", 0.15)
+            # The helper must start and write before the timeout fires, even on a loaded machine.
+            scoped.setattr("fenric.store.STORE_TIMEOUT_SECONDS", 3)
             result, frames = _exchange(
                 _rehash(message),
                 returns(
@@ -1470,6 +1472,8 @@ def test_secret_effect_and_receipt(
                         "destination_confirmed": True,
                     }
                 ),
+                # Keep sink timeout distinct from a test host-channel timeout.
+                frame_timeout=6 if mode == "timeout" else 3,
             )
         assert (directory / "TOKEN").read_text() == SENTINEL
         assert result.collection == "error" and result.effect["outcome"] == "unknown"
@@ -1477,6 +1481,7 @@ def test_secret_effect_and_receipt(
         assert result.effect["detail"] == (
             "partial-write" if mode == "partial" else "completion-unproved"
         )
+        assert result.worker_receipt == "received" and result.native_delivery == "refused"
         assert (directory / "calls").read_text().splitlines() == fields
         assert SENTINEL not in repr(result) and SENTINEL not in json.dumps(frames)
     assert capsys.readouterr() == ("", "")
