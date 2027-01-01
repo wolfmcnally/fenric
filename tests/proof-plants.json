@@ -687,6 +687,15 @@
       "with": "        if existing:\n            return {\"state\": \"installed\"}\n            receipt = self.read_receipt()"
     }
   },
+  "pytest:tests/test_interaction.py::test_agy_permission_and_question_routes": {
+    "defect": "agy.permission permits allow_always into selectable choices instead of restricting selection to offered one-shot allow_once/reject_once options.",
+    "expect": "ProtocolError",
+    "plant": {
+      "path": "fenric/mappings.py",
+      "replace": "if kind in {\"allow_once\", \"reject_once\"}:",
+      "with": "if kind in {\"allow_once\", \"allow_always\", \"reject_once\"}:"
+    }
+  },
   "pytest:tests/test_interaction.py::test_secret_effect_and_receipt": {
     "command": "./bin/test tests/test_interaction.py::test_secret_effect_and_receipt -v -n 0 --tb=short",
     "defect": "A genuine bound worker receipt is discarded, conflating received effect failure with loss of the host acknowledgement.",

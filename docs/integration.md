@@ -22,6 +22,8 @@ As of 2026-10-17, this packaged interface implements bounded wire parsing, reque
 | `codex.command` | `fenric.codex-command-approval.v1`: exact 0.163 command RPC and IDs, readable command/directory, complete original in technical details, actual ordered one-action choices | Synthetic public-schema 0.163.0 subset; no live Codex custody proof |
 | `codex.question` | `fenric.codex-question.v1`: complete blocking RPC and one non-secret single-choice question, exact keyed answer | Synthetic public-schema 0.162.1 counterpart only; no live custody or authoritative ordinary-answer proof |
 | `codex.question` | `fenric.codex-mcp-confirmation.v1`: complete native `{rpc,action}` MCP confirmation, keyed Allow/Cancel only | Pinned 0.163 source and isolated renderer proof; no live native custody qualification |
+| `agy.permission` | `fenric.agy-permission.v1`: complete ACP `session/request_permission` `{rpc,action}` with optional `_meta.antigravity.autoReview`, ordered offered one-shot `allow_once`/`reject_once` optionIds only | Isolated renderer and Harness ACP socket tests; live browser approval requires operator acceptance on a configured host |
+| `agy.question` | `fenric.agy-question.v1`: complete ACP `{rpc,questions}` single-choice structured questions keyed by question ID | Isolated renderer tests; live native custody requires host qualification |
 | Codex file approval and elicitation | Unsupported complete action/form/provenance mappings refuse before UI | Not operationally qualified by this component |
 
 These platform names identify explicit protocol surfaces, not caller applications. No application-specific authority is inferred. A successful scripted backend or schema fixture does not change the qualification boundary.

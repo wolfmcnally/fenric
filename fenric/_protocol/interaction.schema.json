@@ -31,7 +31,8 @@
         "harness": {
           "enum": [
             "claude",
-            "codex"
+            "codex",
+            "agy"
           ]
         },
         "route": {
@@ -43,6 +44,8 @@
             "codex.command",
             "codex.file",
             "codex.elicitation",
+            "agy.permission",
+            "agy.question",
             "host.secret"
           ]
         },

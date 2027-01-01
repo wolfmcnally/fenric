@@ -46,6 +46,8 @@ _NATIVE = {
         {"request_id", "thread_id", "turn_id", "item_id", "started_at_ms"},
     ),
     "codex.elicitation": ("codex", "mcpServer/elicitation/request", {"request_id", "thread_id"}),
+    "agy.permission": ("agy", "session/request_permission", {"request_id", "tool_use_id"}),
+    "agy.question": ("agy", None, {"request_id"}),
 }
 
 
@@ -423,6 +425,142 @@ def _command_message(params: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _agy_auto_review(params: dict[str, Any], action: dict[str, Any]) -> Any:
+    for container in (params, action):
+        meta = container.get("_meta")
+        if type(meta) is dict:
+            antigravity = meta.get("antigravity")
+            if type(antigravity) is dict and antigravity.get("autoReview") is not None:
+                return antigravity["autoReview"]
+    return None
+
+
+def _agy_permission(
+    context: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], list[str], list[str], list[str]]:
+    native, original = context["native"], context["original"]
+    _require(type(original) is dict and set(original) == {"rpc", "action"})
+    rpc, action = original["rpc"], original["action"]
+    _require(type(rpc) is dict and set(rpc) == {"jsonrpc", "id", "method", "params"})
+    _require(rpc["jsonrpc"] == "2.0" and rpc["method"] == "session/request_permission")
+    _require(canonical(rpc["id"]) == canonical(native["request_id"]))
+    params = rpc["params"]
+    _require(type(params) is dict and params.get("sessionId") == context["session"])
+    tool = params.get("toolCall")
+    _require(type(tool) is dict and tool.get("toolCallId") == native["tool_use_id"])
+    _require(type(action) is dict and action.get("toolCallId") == native["tool_use_id"])
+    _require(not action.get("detail_omitted"))
+    _require(
+        any(
+            action.get(field) not in (None, {}, [], "")
+            for field in ("rawInput", "content", "locations")
+        )
+    )
+    options = params.get("options")
+    _require(type(options) is list and 0 < len(options) <= 64)
+    seen_ids: set[str] = set()
+    choices: list[str] = []
+    labels: list[str] = []
+    details: list[str] = []
+    for option in options:
+        _require(type(option) is dict)
+        option_id = option.get("optionId")
+        name = option.get("name")
+        kind = option.get("kind")
+        _require(
+            type(option_id) is str
+            and bool(option_id.strip())
+            and option_id not in seen_ids
+            and type(name) is str
+            and bool(name.strip())
+            and kind in {"allow_once", "allow_always", "reject_once", "reject_always"}
+        )
+        seen_ids.add(option_id)
+        if kind in {"allow_once", "reject_once"}:
+            choices.append(option_id)
+            labels.append(name)
+            details.append(
+                "Allow this exact action once."
+                if kind == "allow_once"
+                else "Reject this action once."
+            )
+    _require(bool(choices))
+    return params, action, choices, labels, details
+
+
+def _agy_permission_message(params: dict[str, Any], action: dict[str, Any]) -> str:
+    summary = {
+        key: action[key]
+        for key in ("title", "kind", "rawInput", "content", "locations")
+        if action.get(key) not in (None, {}, [], "")
+    }
+    lines = [
+        "Antigravity requests a decision for exactly one pending tool call.",
+        "Action (untrusted action data):",
+        canonical(summary).decode(),
+    ]
+    auto_review = _agy_auto_review(params, action)
+    if auto_review is not None:
+        lines.extend(["Auto-review escalation metadata:", canonical(auto_review).decode()])
+    lines.extend(
+        [
+            "Allowing runs this exact action once with unchanged input. "
+            "No future permissions are granted.",
+            "The complete original request remains available in Technical details below.",
+        ]
+    )
+    if any(option["kind"] in {"allow_always", "reject_always"} for option in params["options"]):
+        lines.append(
+            "Session-wide or persistent alternatives are information only; "
+            "they cannot be selected here."
+        )
+    return "\n".join(lines)
+
+
+def _agy_question(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    native, original = context["native"], context["original"]
+    _require(type(original) is dict and set(original) == {"rpc", "questions"})
+    rpc = original["rpc"]
+    _require(type(rpc) is dict and set(rpc) == {"jsonrpc", "id", "method", "params"})
+    _require(rpc["jsonrpc"] == "2.0" and rpc["method"] == native["method"])
+    _require(canonical(rpc["id"]) == canonical(native["request_id"]))
+    params = rpc["params"]
+    _require(type(params) is dict and params.get("sessionId") == context["session"])
+    questions = original["questions"]
+    _require(canonical(questions) == canonical(params.get("questions")))
+    _require(type(questions) is list and 0 < len(questions) <= 32)
+    derived = []
+    properties = {}
+    for question in questions:
+        _require(type(question) is dict and set(question) == {"id", "question", "options"})
+        qid = question["id"]
+        prompt = question["question"]
+        _require(type(qid) is str and bool(qid.strip()) and qid not in properties)
+        _require(type(prompt) is str and bool(prompt.strip()))
+        options = question["options"]
+        _require(type(options) is list and 0 < len(options) <= 100)
+        labels = []
+        mapped = []
+        for option in options:
+            _require(type(option) is dict and set(option) == {"label", "description"})
+            label, description = option["label"], option["description"]
+            _require(type(label) is str and bool(label.strip()) and label not in labels)
+            _require(type(description) is str and bool(description.strip()))
+            labels.append(label)
+            mapped.append({"id": label, "label": label, "detail": description})
+        properties[qid] = {"type": "string", "enum": labels}
+        derived.append({"id": qid, "prompt": prompt, "kind": "choice", "options": mapped})
+    return (
+        {"verb": "ask", "questions": derived},
+        {
+            "type": "object",
+            "properties": properties,
+            "required": list(properties),
+            "additionalProperties": False,
+        },
+    )
+
+
 def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     native, original = context["native"], context["original"]
     if native["route"] == "claude.permission":
@@ -452,6 +590,10 @@ def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
             + canonical(original).decode()
         )
         prompt = "Choose the exact native decision"
+    elif native["route"] == "agy.permission":
+        params, action, choices, labels, details = _agy_permission(context)
+        message = _agy_permission_message(params, action)
+        prompt = "Choose what happens to this action"
     else:
         params, choices = _codex_command(context)
         descriptions = {
@@ -485,7 +627,12 @@ def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
 
 def project_answer(context: dict[str, Any], value: Any) -> Any:
     """Convert only admitted approval choice objects to their scalar wire token."""
-    if context["native"]["route"] in {"claude.approval", "claude.permission", "codex.command"}:
+    if context["native"]["route"] in {
+        "claude.approval",
+        "claude.permission",
+        "codex.command",
+        "agy.permission",
+    }:
         _require(type(value) is dict and set(value) == {"decision"})
         value = value["decision"]
     validate_answer(value, context["response_schema"])
@@ -545,7 +692,8 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
     _require(context["host"] == socket.gethostname())
     validate_native(context["native"])
     _require(
-        context["participant"] is not None or context["native"]["route"] == "claude.permission"
+        context["participant"] is not None
+        or context["native"]["route"] in {"claude.permission", "agy.permission", "agy.question"}
     )
     surfaces = context["allowed_surfaces"]
     _require(bool(surfaces) and len(surfaces) == len(set(surfaces)))
@@ -560,7 +708,7 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
     validate_response_schema(context["response_schema"])
     route = context["native"]["route"]
     destination = None
-    if route in {"claude.question", "codex.question"}:
+    if route in {"claude.question", "codex.question", "agy.question"}:
         _require(context["kind"] == "question" and context["destination"] is None)
         _require(
             context["scope"]
@@ -570,6 +718,9 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
         if route == "claude.question":
             raw, schema = _sdk_question(context["original"])
             mapping = "fenric.sdk-question.v1"
+        elif route == "agy.question":
+            raw, schema = _agy_question(context)
+            mapping = "fenric.agy-question.v1"
         elif set(context["original"]) == {"rpc", "action"}:
             raw, schema = _codex_mcp_confirmation(context)
             mapping = "fenric.codex-mcp-confirmation.v1"
@@ -578,7 +729,7 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
             mapping = "fenric.codex-question.v1"
         _require(context["response_schema"] == schema)
         _require(context["presentation"] == {"mapping": mapping, "spec": raw})
-    elif route in {"claude.approval", "claude.permission", "codex.command"}:
+    elif route in {"claude.approval", "claude.permission", "codex.command", "agy.permission"}:
         _require(context["kind"] == "approval" and context["destination"] is None)
         _require(
             context["scope"] == {"category": "one-call-tool", "tool": context["native"]["method"]}
@@ -590,6 +741,8 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
             if route == "claude.permission"
             else "fenric.claude-approval.v1"
             if route == "claude.approval"
+            else "fenric.agy-permission.v1"
+            if route == "agy.permission"
             else "fenric.codex-command-approval.v1"
         )
         _require(context["presentation"] == {"mapping": mapping, "spec": raw})

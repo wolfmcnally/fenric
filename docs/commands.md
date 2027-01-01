@@ -126,7 +126,7 @@ fenric --version
 It prints the version:
 
 ```text
-fenric 0.5.0
+fenric 0.6.0
 ```
 
 ## Focus and deliberate keyboard responses

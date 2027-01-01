@@ -1485,3 +1485,240 @@ def test_secret_effect_and_receipt(
         assert (directory / "calls").read_text().splitlines() == fields
         assert SENTINEL not in repr(result) and SENTINEL not in json.dumps(frames)
     assert capsys.readouterr() == ("", "")
+
+
+def _agy_permission_request(
+    *,
+    session_id: str = "11111111-1111-4111-8111-111111111111",
+    with_auto_review: bool = True,
+    with_persistent: bool = True,
+) -> dict:
+    from fenric.mappings import _approval
+
+    now = int(time.time() * 1000)
+    options = [
+        {"optionId": "allow-1", "name": "Allow once", "kind": "allow_once"},
+        {"optionId": "reject-1", "name": "Reject once", "kind": "reject_once"},
+    ]
+    if with_persistent:
+        options.insert(1, {"optionId": "allow-all", "name": "Always allow", "kind": "allow_always"})
+    params: dict[str, Any] = {
+        "sessionId": session_id,
+        "toolCall": {"toolCallId": "call-42", "title": "Run command"},
+        "options": options,
+    }
+    if with_auto_review:
+        params["_meta"] = {
+            "antigravity": {"autoReview": {"decision": "escalate", "reason": "outside-workspace"}}
+        }
+    action = {
+        "toolCallId": "call-42",
+        "title": "Run command",
+        "kind": "execute",
+        "rawInput": {"command": "git status"},
+    }
+    context: dict[str, Any] = {
+        "protocol": "fenric.operator-response.v1",
+        "interaction_id": str(uuid.uuid4()),
+        "audience": "harness.agy-permission",
+        "host": socket.gethostname(),
+        "environment": "agy-acp",
+        "project": "demo",
+        "participant": None,
+        "session": session_id,
+        "native": {
+            "harness": "agy",
+            "route": "agy.permission",
+            "method": "session/request_permission",
+            "request_id": 7,
+            "thread_id": None,
+            "turn_id": None,
+            "item_id": None,
+            "tool_use_id": "call-42",
+            "approval_id": None,
+            "started_at_ms": None,
+            "agent_id": None,
+        },
+        "kind": "approval",
+        "original": {
+            "rpc": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "session/request_permission",
+                "params": params,
+            },
+            "action": action,
+        },
+        "choices": ["allow-1", "reject-1"],
+        "scope": {"category": "one-call-tool", "tool": "session/request_permission"},
+        "principal_policy": "owner-policy-v1",
+        "allowed_surfaces": ["local"],
+        "issued_at_ms": now - 10,
+        "expires_at_ms": now + 30_000,
+        "destination": None,
+        "expected_observations": [
+            {
+                "surface": "local",
+                "observed_subject": str(os.getuid()),
+                "authentication_basis": "local_process_uid",
+                "node": socket.gethostname(),
+                "session": None,
+            }
+        ],
+    }
+    spec, schema = _approval(context)
+    context["response_schema"] = schema
+    context["presentation"] = {"mapping": "fenric.agy-permission.v1", "spec": spec}
+    return _rehash(
+        {
+            "type": "request",
+            "context": context,
+            "decision_digest": "0" * 64,
+            "transport": {
+                "adapter_instance": "harness-agy",
+                "host_generation": "gen-1",
+                "renderer_instance": "fenric-1",
+                "channel_id": "chan-1",
+            },
+        }
+    )
+
+
+def _agy_question_request(session_id: str = "22222222-2222-4222-8222-222222222222") -> dict:
+    from fenric.mappings import _agy_question
+
+    now = int(time.time() * 1000)
+    questions = [
+        {
+            "id": "deploy_env",
+            "question": "Which target should be updated?",
+            "options": [
+                {"label": "staging", "description": "Update staging first."},
+                {"label": "prod", "description": "Update production directly."},
+            ],
+        }
+    ]
+    context: dict[str, Any] = {
+        "protocol": "fenric.operator-response.v1",
+        "interaction_id": str(uuid.uuid4()),
+        "audience": "harness.agy-question",
+        "host": socket.gethostname(),
+        "environment": "agy-acp",
+        "project": "demo",
+        "participant": None,
+        "session": session_id,
+        "native": {
+            "harness": "agy",
+            "route": "agy.question",
+            "method": "session/request_elicitation",
+            "request_id": "q-9",
+            "thread_id": None,
+            "turn_id": None,
+            "item_id": None,
+            "tool_use_id": None,
+            "approval_id": None,
+            "started_at_ms": None,
+            "agent_id": None,
+        },
+        "kind": "question",
+        "original": {
+            "rpc": {
+                "jsonrpc": "2.0",
+                "id": "q-9",
+                "method": "session/request_elicitation",
+                "params": {"sessionId": session_id, "questions": questions},
+            },
+            "questions": questions,
+        },
+        "choices": [],
+        "scope": {"category": "structured-answer", "tool": "session/request_elicitation"},
+        "principal_policy": "owner-policy-v1",
+        "allowed_surfaces": ["local"],
+        "issued_at_ms": now - 10,
+        "expires_at_ms": now + 30_000,
+        "destination": None,
+        "expected_observations": [
+            {
+                "surface": "local",
+                "observed_subject": str(os.getuid()),
+                "authentication_basis": "local_process_uid",
+                "node": socket.gethostname(),
+                "session": None,
+            }
+        ],
+    }
+    spec, schema = _agy_question(context)
+    context["response_schema"] = schema
+    context["presentation"] = {"mapping": "fenric.agy-question.v1", "spec": spec}
+    return _rehash(
+        {
+            "type": "request",
+            "context": context,
+            "decision_digest": "0" * 64,
+            "transport": {
+                "adapter_instance": "harness-agy",
+                "host_generation": "gen-2",
+                "renderer_instance": "fenric-2",
+                "channel_id": "chan-2",
+            },
+        }
+    )
+
+
+def test_agy_permission_and_question_routes(capsys: pytest.CaptureFixture[str]) -> None:
+    perm = _agy_permission_request()
+    for index, expected in ((0, "allow-1"), (1, "reject-1")):
+        renderer = returns({"action": "ok", "values": {"q0": index}})
+        result, frames = _exchange(perm, renderer)
+        assert result.collection == "answered"
+        assert result.response["answer"] == expected
+        assert result.worker_receipt == "received"
+        assert result.native_delivery == "delivered"
+        assert "outside-workspace" in renderer.pages[0].html
+        assert "Technical details" in renderer.pages[0].html
+        assert "Session-wide or persistent alternatives" in renderer.pages[0].html
+        assert frames[-1]["type"] == "terminal"
+
+    cancelled, _ = _exchange(perm, cancels())
+    assert cancelled.collection == "cancelled" and cancelled.response["answer"] is None
+
+    # Persistent choice injection, missing action fields, and mismatched session/tool IDs refuse.
+    for mutation in ("persistent-choice", "detail-omitted", "wrong-session", "wrong-tool"):
+        changed = copy.deepcopy(perm)
+        ctx = changed["context"]
+        if mutation == "persistent-choice":
+            ctx["choices"] = ["allow-1", "allow-all", "reject-1"]
+        elif mutation == "detail-omitted":
+            ctx["original"]["action"] = {"toolCallId": "call-42", "detail_omitted": True}
+        elif mutation == "wrong-session":
+            ctx["original"]["rpc"]["params"]["sessionId"] = "99999999-9999-4999-8999-999999999999"
+        else:
+            ctx["original"]["action"]["toolCallId"] = "call-other"
+        renderer = returns({"action": "ok", "values": {"q0": 0}})
+        refused, _ = _exchange(_rehash(changed), renderer, ack="refused")
+        assert refused.collection == "error" and not renderer.pages, mutation
+
+    # Only persistent choices offered (no one-shot choices) must refuse.
+    only_persistent = copy.deepcopy(perm)
+    only_persistent["context"]["original"]["rpc"]["params"]["options"] = [
+        {"optionId": "allow-all", "name": "Always allow", "kind": "allow_always"}
+    ]
+    only_persistent["context"]["choices"] = ["allow-all"]
+    renderer = returns({"action": "ok", "values": {"q0": 0}})
+    refused, _ = _exchange(_rehash(only_persistent), renderer, ack="refused")
+    assert refused.collection == "error" and not renderer.pages
+
+    # Structured agy.question route.
+    question = _agy_question_request()
+    q_renderer = returns({"action": "ok", "values": {"q0": 0}})
+    q_result, _ = _exchange(question, q_renderer)
+    assert q_result.collection == "answered"
+    assert q_result.response["answer"] == {"deploy_env": "staging"}
+    assert q_result.native_delivery == "delivered"
+
+    bad_question = copy.deepcopy(question)
+    bad_question["context"]["original"]["rpc"]["params"]["sessionId"] = "wrong-session"
+    q_bad_renderer = returns({"action": "ok", "values": {"q0": 0}})
+    q_refused, _ = _exchange(_rehash(bad_question), q_bad_renderer, ack="refused")
+    assert q_refused.collection == "error" and not q_bad_renderer.pages
+    assert capsys.readouterr() == ("", "")

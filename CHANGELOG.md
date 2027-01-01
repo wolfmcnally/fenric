@@ -4,6 +4,13 @@ All notable changes to Fenric are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-31
+
+### Added
+
+- Native Antigravity (`agy`) request-bound routes in `fenric.mappings` and `interaction.schema.json`: `agy.permission` (`fenric.agy-permission.v1`, binding full ACP `request_permission` callbacks, tool-call action context, optional `_meta.antigravity.autoReview` hints, and strictly offered one-shot `allow_once`/`reject_once` choices) and `agy.question` (`fenric.agy-question.v1`, for `ask_question` elicitations). Both work directly over Fenric's private owner-only response socket without requiring a Folded participant binding.
+- `technical_details` disclosure and UTC expiry formatting for `agy.permission` approval presentations, plus updated schema vectors and protocol integration documentation (`docs/integration.md`).
+
 ## [0.5.0] — 2026-11-18
 
 ### Added
