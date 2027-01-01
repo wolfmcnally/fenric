@@ -109,7 +109,11 @@ class Interaction:
     @property
     def page_context(self) -> dict[str, Any]:
         expiry = datetime.datetime.fromtimestamp(self.context["expires_at_ms"] / 1000, datetime.UTC)
-        command = self.context["native"]["route"] in {"codex.command", "agy.permission"}
+        command = self.context["native"]["route"] in {
+            "codex.command",
+            "agy.permission",
+            "grok.permission",
+        }
         return {
             "technical_details": command,
             **{key: self.context[key] for key in ("host", "environment", "project", "session")},

@@ -8,6 +8,8 @@ The name comes from *fenestra*, Latin for window. Fenric was written by Wolf McN
 
 Multiline text fields grow and shrink with wrapped input up to ten visible lines, then scroll. Notifications can show literal copyable text with a dedicated Copy button; copying preserves the exact payload and does not acknowledge the dialog. See [command reference](docs/commands.md).
 
+Fenric 0.7.0 adds native Grok Build (`grok`) request-bound routes (`grok.permission` / `fenric.grok-permission.v1` and `grok.question` / `fenric.grok-question.v1`) alongside Antigravity (`agy`) so Harness ACP frontends can deliver direct-to-operator Tailscale permission and elicitation dialogs without Folded or another agent ever mediating approvals.
+
 Fenric 0.6.0 adds native Antigravity (`agy`) request-bound routes (`agy.permission` / `fenric.agy-permission.v1` and `agy.question` / `fenric.agy-question.v1`) so the Harness ACP frontend can deliver direct-to-operator Tailscale permission and elicitation dialogs without Folded or another agent ever mediating approvals.
 
 Fenric 0.5.0 adds selectable nonsecret text, Select all text, Copy displayed text and local-device Speak/Stop controls, including readable custom and Markdown proposals. It also adds selected MP4/WebM playback with native video controls and independent ephemeral HTTP dialogs on trusted networks; see [video previews](docs/media.md#present-selected-video) and [network setup](docs/commands.md#remote-access). Installed 0.4.0 lacks these additions: verify source provenance and the receiving runtime before using them. No installation or update is implicit.
@@ -31,7 +33,7 @@ uv tool install .
 or from a built wheel:
 
 ```bash
-uv tool install fenric-0.6.0-py3-none-any.whl
+uv tool install fenric-0.7.0-py3-none-any.whl
 ```
 
 or with [pipx](https://pipx.pypa.io/):

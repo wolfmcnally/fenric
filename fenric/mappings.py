@@ -48,6 +48,8 @@ _NATIVE = {
     "codex.elicitation": ("codex", "mcpServer/elicitation/request", {"request_id", "thread_id"}),
     "agy.permission": ("agy", "session/request_permission", {"request_id", "tool_use_id"}),
     "agy.question": ("agy", None, {"request_id"}),
+    "grok.permission": ("grok", "session/request_permission", {"request_id", "tool_use_id"}),
+    "grok.question": ("grok", None, {"request_id"}),
 }
 
 
@@ -435,7 +437,17 @@ def _agy_auto_review(params: dict[str, Any], action: dict[str, Any]) -> Any:
     return None
 
 
-def _agy_permission(
+def _grok_tool_meta(params: dict[str, Any], action: dict[str, Any]) -> Any:
+    tool_call = params.get("toolCall")
+    containers = [tool_call, action, params] if type(tool_call) is dict else [action, params]
+    for container in containers:
+        meta = container.get("_meta")
+        if type(meta) is dict and meta.get("x.ai/tool") is not None:
+            return meta["x.ai/tool"]
+    return None
+
+
+def _acp_permission(
     context: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any], list[str], list[str], list[str]]:
     native, original = context["native"], context["original"]
@@ -488,20 +500,26 @@ def _agy_permission(
     return params, action, choices, labels, details
 
 
-def _agy_permission_message(params: dict[str, Any], action: dict[str, Any]) -> str:
+def _acp_permission_message(
+    params: dict[str, Any],
+    action: dict[str, Any],
+    *,
+    provider_label: str,
+    metadata_heading: str,
+    metadata: Any,
+) -> str:
     summary = {
         key: action[key]
         for key in ("title", "kind", "rawInput", "content", "locations")
         if action.get(key) not in (None, {}, [], "")
     }
     lines = [
-        "Antigravity requests a decision for exactly one pending tool call.",
+        f"{provider_label} requests a decision for exactly one pending tool call.",
         "Action (untrusted action data):",
         canonical(summary).decode(),
     ]
-    auto_review = _agy_auto_review(params, action)
-    if auto_review is not None:
-        lines.extend(["Auto-review escalation metadata:", canonical(auto_review).decode()])
+    if metadata is not None:
+        lines.extend([metadata_heading, canonical(metadata).decode()])
     lines.extend(
         [
             "Allowing runs this exact action once with unchanged input. "
@@ -517,7 +535,7 @@ def _agy_permission_message(params: dict[str, Any], action: dict[str, Any]) -> s
     return "\n".join(lines)
 
 
-def _agy_question(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _acp_question(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     native, original = context["native"], context["original"]
     _require(type(original) is dict and set(original) == {"rpc", "questions"})
     rpc = original["rpc"]
@@ -561,6 +579,10 @@ def _agy_question(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, An
     )
 
 
+_agy_question = _acp_question
+_grok_question = _acp_question
+
+
 def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     native, original = context["native"], context["original"]
     if native["route"] == "claude.permission":
@@ -591,8 +613,24 @@ def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         )
         prompt = "Choose the exact native decision"
     elif native["route"] == "agy.permission":
-        params, action, choices, labels, details = _agy_permission(context)
-        message = _agy_permission_message(params, action)
+        params, action, choices, labels, details = _acp_permission(context)
+        message = _acp_permission_message(
+            params,
+            action,
+            provider_label="Antigravity",
+            metadata_heading="Auto-review escalation metadata:",
+            metadata=_agy_auto_review(params, action),
+        )
+        prompt = "Choose what happens to this action"
+    elif native["route"] == "grok.permission":
+        params, action, choices, labels, details = _acp_permission(context)
+        message = _acp_permission_message(
+            params,
+            action,
+            provider_label="Grok Build",
+            metadata_heading="Tool metadata:",
+            metadata=_grok_tool_meta(params, action),
+        )
         prompt = "Choose what happens to this action"
     else:
         params, choices = _codex_command(context)
@@ -632,6 +670,7 @@ def project_answer(context: dict[str, Any], value: Any) -> Any:
         "claude.permission",
         "codex.command",
         "agy.permission",
+        "grok.permission",
     }:
         _require(type(value) is dict and set(value) == {"decision"})
         value = value["decision"]
@@ -693,7 +732,14 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
     validate_native(context["native"])
     _require(
         context["participant"] is not None
-        or context["native"]["route"] in {"claude.permission", "agy.permission", "agy.question"}
+        or context["native"]["route"]
+        in {
+            "claude.permission",
+            "agy.permission",
+            "agy.question",
+            "grok.permission",
+            "grok.question",
+        }
     )
     surfaces = context["allowed_surfaces"]
     _require(bool(surfaces) and len(surfaces) == len(set(surfaces)))
@@ -708,7 +754,7 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
     validate_response_schema(context["response_schema"])
     route = context["native"]["route"]
     destination = None
-    if route in {"claude.question", "codex.question", "agy.question"}:
+    if route in {"claude.question", "codex.question", "agy.question", "grok.question"}:
         _require(context["kind"] == "question" and context["destination"] is None)
         _require(
             context["scope"]
@@ -719,8 +765,11 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
             raw, schema = _sdk_question(context["original"])
             mapping = "fenric.sdk-question.v1"
         elif route == "agy.question":
-            raw, schema = _agy_question(context)
+            raw, schema = _acp_question(context)
             mapping = "fenric.agy-question.v1"
+        elif route == "grok.question":
+            raw, schema = _acp_question(context)
+            mapping = "fenric.grok-question.v1"
         elif set(context["original"]) == {"rpc", "action"}:
             raw, schema = _codex_mcp_confirmation(context)
             mapping = "fenric.codex-mcp-confirmation.v1"
@@ -729,7 +778,13 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
             mapping = "fenric.codex-question.v1"
         _require(context["response_schema"] == schema)
         _require(context["presentation"] == {"mapping": mapping, "spec": raw})
-    elif route in {"claude.approval", "claude.permission", "codex.command", "agy.permission"}:
+    elif route in {
+        "claude.approval",
+        "claude.permission",
+        "codex.command",
+        "agy.permission",
+        "grok.permission",
+    }:
         _require(context["kind"] == "approval" and context["destination"] is None)
         _require(
             context["scope"] == {"category": "one-call-tool", "tool": context["native"]["method"]}
@@ -743,6 +798,8 @@ def prepare_request(message: dict[str, Any], *, now_ms: int) -> PreparedRequest:
             if route == "claude.approval"
             else "fenric.agy-permission.v1"
             if route == "agy.permission"
+            else "fenric.grok-permission.v1"
+            if route == "grok.permission"
             else "fenric.codex-command-approval.v1"
         )
         _require(context["presentation"] == {"mapping": mapping, "spec": raw})

@@ -32,7 +32,8 @@
           "enum": [
             "claude",
             "codex",
-            "agy"
+            "agy",
+            "grok"
           ]
         },
         "route": {
@@ -46,6 +47,8 @@
             "codex.elicitation",
             "agy.permission",
             "agy.question",
+            "grok.permission",
+            "grok.question",
             "host.secret"
           ]
         },

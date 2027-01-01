@@ -35,7 +35,7 @@ def _vectors() -> list[dict]:
 
 def test_canonical_wire_vectors() -> None:
     assert hashlib.sha256(SCHEMA.read_bytes()).hexdigest() == (
-        "9c74a571383722abbaecb6b697c96033715dbd221f1da1842f7a5c1627529da5"
+        "2b3dea8c42ba37878f3b7b0e80b0d70b4c2984520d3406d58a11a40180930303"
     )
     assert hashlib.sha256(VECTORS.read_bytes()).hexdigest() == (
         "17d05ca8e7aa703f59dcb5b43a5fd574c99334840532cdccd3c806d4c953542f"

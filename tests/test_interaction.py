@@ -1722,3 +1722,250 @@ def test_agy_permission_and_question_routes(capsys: pytest.CaptureFixture[str]) 
     q_refused, _ = _exchange(_rehash(bad_question), q_bad_renderer, ack="refused")
     assert q_refused.collection == "error" and not q_bad_renderer.pages
     assert capsys.readouterr() == ("", "")
+
+
+def _grok_permission_request(
+    *,
+    session_id: str = "019d0000-0000-7000-8000-000000000001",
+    with_tool_meta: bool = True,
+    with_persistent: bool = True,
+) -> dict:
+    from fenric.mappings import _approval
+
+    now = int(time.time() * 1000)
+    options = [
+        {"optionId": "allow-once", "name": "Allow once", "kind": "allow_once"},
+        {"optionId": "reject-once", "name": "Reject once", "kind": "reject_once"},
+    ]
+    if with_persistent:
+        options.insert(
+            0, {"optionId": "always-allow", "name": "Always allow", "kind": "allow_always"}
+        )
+        options.append(
+            {"optionId": "reject-always", "name": "Always reject", "kind": "reject_always"}
+        )
+    tool_call: dict[str, Any] = {
+        "toolCallId": "grok-call-1",
+        "kind": "execute",
+        "title": "Run shell command",
+        "rawInput": {"command": "git status"},
+    }
+    if with_tool_meta:
+        tool_call["_meta"] = {
+            "x.ai/tool": {"name": "shell", "risk": "external", "command": "git status"}
+        }
+    params: dict[str, Any] = {
+        "sessionId": session_id,
+        "toolCall": tool_call,
+        "options": options,
+    }
+    action = {
+        "toolCallId": "grok-call-1",
+        "title": "Run shell command",
+        "kind": "execute",
+        "rawInput": {"command": "git status"},
+    }
+    context: dict[str, Any] = {
+        "protocol": "fenric.operator-response.v1",
+        "interaction_id": str(uuid.uuid4()),
+        "audience": "harness.grok-permission",
+        "host": socket.gethostname(),
+        "environment": "grok-acp",
+        "project": "demo",
+        "participant": None,
+        "session": session_id,
+        "native": {
+            "harness": "grok",
+            "route": "grok.permission",
+            "method": "session/request_permission",
+            "request_id": 0,
+            "thread_id": None,
+            "turn_id": None,
+            "item_id": None,
+            "tool_use_id": "grok-call-1",
+            "approval_id": None,
+            "started_at_ms": None,
+            "agent_id": None,
+        },
+        "kind": "approval",
+        "original": {
+            "rpc": {
+                "jsonrpc": "2.0",
+                "id": 0,
+                "method": "session/request_permission",
+                "params": params,
+            },
+            "action": action,
+        },
+        "choices": ["allow-once", "reject-once"],
+        "scope": {"category": "one-call-tool", "tool": "session/request_permission"},
+        "principal_policy": "owner-policy-v1",
+        "allowed_surfaces": ["local"],
+        "issued_at_ms": now - 10,
+        "expires_at_ms": now + 30_000,
+        "destination": None,
+        "expected_observations": [
+            {
+                "surface": "local",
+                "observed_subject": str(os.getuid()),
+                "authentication_basis": "local_process_uid",
+                "node": socket.gethostname(),
+                "session": None,
+            }
+        ],
+    }
+    spec, schema = _approval(context)
+    context["response_schema"] = schema
+    context["presentation"] = {"mapping": "fenric.grok-permission.v1", "spec": spec}
+    return _rehash(
+        {
+            "type": "request",
+            "context": context,
+            "decision_digest": "0" * 64,
+            "transport": {
+                "adapter_instance": "harness-grok",
+                "host_generation": "gen-1",
+                "renderer_instance": "fenric-1",
+                "channel_id": "chan-1",
+            },
+        }
+    )
+
+
+def _grok_question_request(session_id: str = "019d0000-0000-7000-8000-000000000002") -> dict:
+    from fenric.mappings import _grok_question
+
+    now = int(time.time() * 1000)
+    questions = [
+        {
+            "id": "branch_strategy",
+            "question": "Which branch strategy should Grok use?",
+            "options": [
+                {"label": "rebase", "description": "Rebase commits linearly."},
+                {"label": "merge", "description": "Preserve merge commits."},
+            ],
+        }
+    ]
+    context: dict[str, Any] = {
+        "protocol": "fenric.operator-response.v1",
+        "interaction_id": str(uuid.uuid4()),
+        "audience": "harness.grok-question",
+        "host": socket.gethostname(),
+        "environment": "grok-acp",
+        "project": "demo",
+        "participant": None,
+        "session": session_id,
+        "native": {
+            "harness": "grok",
+            "route": "grok.question",
+            "method": "session/request_elicitation",
+            "request_id": "gq-1",
+            "thread_id": None,
+            "turn_id": None,
+            "item_id": None,
+            "tool_use_id": None,
+            "approval_id": None,
+            "started_at_ms": None,
+            "agent_id": None,
+        },
+        "kind": "question",
+        "original": {
+            "rpc": {
+                "jsonrpc": "2.0",
+                "id": "gq-1",
+                "method": "session/request_elicitation",
+                "params": {"sessionId": session_id, "questions": questions},
+            },
+            "questions": questions,
+        },
+        "choices": [],
+        "scope": {"category": "structured-answer", "tool": "session/request_elicitation"},
+        "principal_policy": "owner-policy-v1",
+        "allowed_surfaces": ["local"],
+        "issued_at_ms": now - 10,
+        "expires_at_ms": now + 30_000,
+        "destination": None,
+        "expected_observations": [
+            {
+                "surface": "local",
+                "observed_subject": str(os.getuid()),
+                "authentication_basis": "local_process_uid",
+                "node": socket.gethostname(),
+                "session": None,
+            }
+        ],
+    }
+    spec, schema = _grok_question(context)
+    context["response_schema"] = schema
+    context["presentation"] = {"mapping": "fenric.grok-question.v1", "spec": spec}
+    return _rehash(
+        {
+            "type": "request",
+            "context": context,
+            "decision_digest": "0" * 64,
+            "transport": {
+                "adapter_instance": "harness-grok",
+                "host_generation": "gen-2",
+                "renderer_instance": "fenric-2",
+                "channel_id": "chan-2",
+            },
+        }
+    )
+
+
+def test_grok_permission_and_question_routes(capsys: pytest.CaptureFixture[str]) -> None:
+    perm = _grok_permission_request()
+    for index, expected in ((0, "allow-once"), (1, "reject-once")):
+        renderer = returns({"action": "ok", "values": {"q0": index}})
+        result, frames = _exchange(perm, renderer)
+        assert result.collection == "answered"
+        assert result.response["answer"] == expected
+        assert result.worker_receipt == "received"
+        assert result.native_delivery == "delivered"
+        assert "Grok Build" in renderer.pages[0].html
+        assert "Tool metadata:" in renderer.pages[0].html
+        assert "Technical details" in renderer.pages[0].html
+        assert "Session-wide or persistent alternatives" in renderer.pages[0].html
+        assert frames[-1]["type"] == "terminal"
+
+    cancelled, _ = _exchange(perm, cancels())
+    assert cancelled.collection == "cancelled" and cancelled.response["answer"] is None
+
+    for mutation in ("persistent-choice", "detail-omitted", "wrong-session", "wrong-tool"):
+        changed = copy.deepcopy(perm)
+        ctx = changed["context"]
+        if mutation == "persistent-choice":
+            ctx["choices"] = ["always-allow", "allow-once", "reject-once"]
+        elif mutation == "detail-omitted":
+            ctx["original"]["action"] = {"toolCallId": "grok-call-1", "detail_omitted": True}
+        elif mutation == "wrong-session":
+            ctx["original"]["rpc"]["params"]["sessionId"] = "99999999-9999-4999-8999-999999999999"
+        else:
+            ctx["original"]["action"]["toolCallId"] = "grok-call-other"
+        renderer = returns({"action": "ok", "values": {"q0": 0}})
+        refused, _ = _exchange(_rehash(changed), renderer, ack="refused")
+        assert refused.collection == "error" and not renderer.pages, mutation
+
+    only_persistent = copy.deepcopy(perm)
+    only_persistent["context"]["original"]["rpc"]["params"]["options"] = [
+        {"optionId": "always-allow", "name": "Always allow", "kind": "allow_always"},
+        {"optionId": "reject-always", "name": "Always reject", "kind": "reject_always"},
+    ]
+    only_persistent["context"]["choices"] = ["always-allow"]
+    renderer = returns({"action": "ok", "values": {"q0": 0}})
+    refused, _ = _exchange(_rehash(only_persistent), renderer, ack="refused")
+    assert refused.collection == "error" and not renderer.pages
+
+    question = _grok_question_request()
+    q_renderer = returns({"action": "ok", "values": {"q0": 0}})
+    q_result, _ = _exchange(question, q_renderer)
+    assert q_result.collection == "answered"
+    assert q_result.response["answer"] == {"branch_strategy": "rebase"}
+    assert q_result.native_delivery == "delivered"
+
+    bad_question = copy.deepcopy(question)
+    bad_question["context"]["original"]["rpc"]["params"]["sessionId"] = "wrong-session"
+    q_bad_renderer = returns({"action": "ok", "values": {"q0": 0}})
+    q_refused, _ = _exchange(_rehash(bad_question), q_bad_renderer, ack="refused")
+    assert q_refused.collection == "error" and not q_bad_renderer.pages
+    assert capsys.readouterr() == ("", "")

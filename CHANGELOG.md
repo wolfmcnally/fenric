@@ -4,6 +4,13 @@ All notable changes to Fenric are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.7.0] — 2027-01-01
+
+### Added
+
+- Native Grok Build (`grok`) request-bound routes in `fenric.mappings` and `interaction.schema.json`: `grok.permission` (`fenric.grok-permission.v1`, binding full ACP `session/request_permission` callbacks, tool-call action context, optional `_meta["x.ai/tool"]` metadata, and strictly offered one-shot `allow_once`/`reject_once` choices) and `grok.question` (`fenric.grok-question.v1`, for structured ACP elicitations). Both operate directly over Fenric's private owner-only response socket without requiring a Folded participant binding.
+- `technical_details` disclosure and UTC expiry formatting for `grok.permission` approval presentations, plus updated schema digest and protocol integration documentation (`docs/integration.md`).
+
 ## [0.6.0] — 2026-12-31
 
 ### Added
