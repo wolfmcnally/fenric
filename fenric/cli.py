@@ -36,10 +36,18 @@ _USAGE_ERROR = "invalid invocation; run `fenric --help`"
 
 # Verb option -> spec field, for the options that carry one scalar value.
 _SCALAR_OPTIONS = {
-    "notify": ("message", "title", "detail", "copy_text"),
-    "confirm": ("message", "title", "detail", "yes_label", "no_label"),
-    "pick": ("message", "title"),
-    "ask": ("message", "title"),
+    "notify": ("message", "title", "detail", "details", "details_label", "copy_text"),
+    "confirm": (
+        "message",
+        "title",
+        "detail",
+        "details",
+        "details_label",
+        "yes_label",
+        "no_label",
+    ),
+    "pick": ("message", "title", "details", "details_label"),
+    "ask": ("message", "title", "details", "details_label"),
     "secret": ("message", "title", "store", "into", "store_label"),
     "form": ("title",),
     "custom": ("title", "html", "height"),
@@ -124,19 +132,28 @@ def build_parser() -> argparse.ArgumentParser:
             target.add_argument(flag, default=absent)
 
     notify = verb("notify")
-    text(notify, "--message", "--title", "--detail")
+    text(notify, "--message", "--title", "--detail", "--details", "--details-label")
     copying = notify.add_mutually_exclusive_group()
     copying.add_argument("--copy-text", default=absent, help="exact plain text to display and copy")
     copying.add_argument(
         "--copy-file", default=absent, help="UTF-8 payload file; preserves newlines"
     )
-    text(verb("confirm"), "--message", "--title", "--detail", "--yes-label", "--no-label")
+    text(
+        verb("confirm"),
+        "--message",
+        "--title",
+        "--detail",
+        "--details",
+        "--details-label",
+        "--yes-label",
+        "--no-label",
+    )
     pick = verb("pick")
-    text(pick, "--message", "--title")
+    text(pick, "--message", "--title", "--details", "--details-label")
     pick.add_argument("--option", action="append", default=absent, help="a choice; repeat")
     pick.add_argument("--multiple", action="store_true", default=absent)
     ask = verb("ask")
-    text(ask, "--message", "--title")
+    text(ask, "--message", "--title", "--details", "--details-label")
     ask.add_argument(
         "--question", action="append", default=absent, help="a free-text question; repeat"
     )

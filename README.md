@@ -8,6 +8,8 @@ The name comes from *fenestra*, Latin for window. Fenric was written by Wolf McN
 
 Multiline text fields grow and shrink with wrapped input up to ten visible lines, then scroll. Notifications can show literal copyable text with a dedicated Copy button; copying preserves the exact payload and does not acknowledge the dialog. See [command reference](docs/commands.md).
 
+Fenric 0.8.0 adds optional collapsed disclosure sections (`details` / `--details` and `details_label` / `--details-label`) on `notify`, `confirm`, `pick`, and `ask` dialogs, updates `fenric guidance read` to recommend human-readable summaries up front with exact commands/payloads in collapsed details, and updates ACP approval dialogs (`agy.permission`, `grok.permission`) to show a concise plain-English summary with normalized `Allow once`/`Reject once` labels and collapsed exact command/action details.
+
 Fenric 0.7.0 adds native Grok Build (`grok`) request-bound routes (`grok.permission` / `fenric.grok-permission.v1` and `grok.question` / `fenric.grok-question.v1`) alongside Antigravity (`agy`) so Harness ACP frontends can deliver direct-to-operator Tailscale permission and elicitation dialogs without Folded or another agent ever mediating approvals.
 
 Fenric 0.6.0 adds native Antigravity (`agy`) request-bound routes (`agy.permission` / `fenric.agy-permission.v1` and `agy.question` / `fenric.agy-question.v1`) so the Harness ACP frontend can deliver direct-to-operator Tailscale permission and elicitation dialogs without Folded or another agent ever mediating approvals.
@@ -33,7 +35,7 @@ uv tool install .
 or from a built wheel:
 
 ```bash
-uv tool install fenric-0.7.1-py3-none-any.whl
+uv tool install fenric-0.8.0-py3-none-any.whl
 ```
 
 or with [pipx](https://pipx.pypa.io/):

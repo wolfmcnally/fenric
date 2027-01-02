@@ -17,10 +17,12 @@ Collect this same invocation's actual terminal result and owned cleanup. Exit 0 
 
 ```sh
 fenric notify --message "The requested result" --timeout 3600
-fenric confirm --message "Proceed with the described action?" --timeout 3600
+fenric confirm --message "Proceed with the described action?" --details "exact command or payload" --timeout 3600
 fenric ask --question "What should change?" --timeout 3600
 fenric pick --message "Choose a scope" --option local --option remote --timeout 3600
 ```
+
+Keep `--message` a concise plain-English summary of what is being decided or approved. Put exact shell commands, paths, diffs or JSON payloads in the collapsed `--details` section (with optional `--details-label`) so details stay inspectable without overwhelming the dialog.
 
 Use `custom` for sanitized reports, `html` for explicitly selected dynamic HTML/assets, `chart` for prepared dynamic DOM/d3 with ordinary browser networking and an existing toolchain, `markdown` for selected documents, and `ask --gallery-file` for PNG comments. Multiple substantial decisions can use an ask spec with `"presentation":"wizard"`; there is no wizard verb. Selected WAV/MP4/WebM and local speech require verified receiving-runtime support. Read only the relevant detailed recipe in the source documentation (`docs/agent-examples.md` and `docs/media.md`) when needed.
 

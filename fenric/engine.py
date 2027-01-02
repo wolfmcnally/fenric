@@ -338,6 +338,8 @@ def render_text(spec: Spec) -> str:
     for key in ("title", "message", "detail"):
         if fields.get(key):
             lines.append(str(fields[key]))
+    if fields.get("details"):
+        lines.append(f"{fields.get('details_label') or 'Details'}:\n{fields['details']}")
     if spec.verb == "confirm":
         lines.append(f"Answer: {fields['yes_label']} / {fields['no_label']}")
     elif spec.verb == "pick":

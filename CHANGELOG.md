@@ -4,6 +4,17 @@ All notable changes to Fenric are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.8.0] — 2027-01-01
+
+### Added
+
+- Optional collapsed disclosure block (`details` and `details_label` spec fields; `--details` and `--details-label` CLI flags) on `notify`, `confirm`, `pick`, and `ask` dialogs so callers can present a concise human-readable summary in the main body while keeping exact commands, diffs, paths, or raw payloads inspectable on demand.
+- Updated `fenric guidance read` to direct callers to keep `--message` plain-English and scannable and put exact commands or structured payloads in `--details`.
+
+### Changed
+
+- Integrated ACP approval routes (`agy.permission` / `fenric.agy-permission.v1` and `grok.permission` / `fenric.grok-permission.v1`) now lead with a concise human-readable summary in the main dialog body, move exact commands and raw action/tool metadata into the collapsed details disclosure, and normalize one-shot choice labels by `kind` (`Allow once` / `Reject once`) so misleading vendor strings cannot appear on one-shot buttons.
+
 ## [0.7.1] — 2027-01-01
 
 ### Changed

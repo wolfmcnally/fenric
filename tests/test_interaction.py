@@ -1923,10 +1923,32 @@ def test_grok_permission_and_question_routes(capsys: pytest.CaptureFixture[str])
         assert result.worker_receipt == "received"
         assert result.native_delivery == "delivered"
         assert "Grok Build" in renderer.pages[0].html
+        assert '<details class="caller-details">' in renderer.pages[0].html
         assert "Tool metadata:" in renderer.pages[0].html
         assert "Technical details" in renderer.pages[0].html
         assert "Session-wide or persistent alternatives" in renderer.pages[0].html
+        assert "<span>Allow once" in renderer.pages[0].html
+        assert "<span>Reject once" in renderer.pages[0].html
         assert frames[-1]["type"] == "terminal"
+
+    # Misleading vendor label on allow_once must be normalized to "Allow once".
+    misleading = copy.deepcopy(perm)
+    misleading["context"]["original"]["rpc"]["params"]["options"][0]["name"] = (
+        "Yes, and don't ask again for bash commands"
+    )
+    from fenric.mappings import _approval
+
+    m_spec, m_schema = _approval(misleading["context"])
+    assert m_spec["questions"][0]["options"][0]["label"] == "Allow once"
+    assert "don&#x27;t ask again" not in m_spec["message"]
+    assert "rawInput" not in m_spec["message"]
+    assert "git status" in m_spec["details"]
+    misleading["context"]["response_schema"] = m_schema
+    misleading["context"]["presentation"] = {"mapping": "fenric.grok-permission.v1", "spec": m_spec}
+    m_renderer = returns({"action": "ok", "values": {"q0": 0}})
+    m_res, _ = _exchange(_rehash(misleading), m_renderer)
+    assert m_res.collection == "answered" and m_res.response["answer"] == "allow-once"
+    assert "Yes, and don" not in m_renderer.pages[0].html.split("<details", 1)[0]
 
     cancelled, _ = _exchange(perm, cancels())
     assert cancelled.collection == "cancelled" and cancelled.response["answer"] is None

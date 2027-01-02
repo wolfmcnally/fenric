@@ -471,6 +471,12 @@ def _acp_permission(
     options = params.get("options")
     _require(type(options) is list and 0 < len(options) <= 64)
     seen_ids: set[str] = set()
+    allow_once_count = sum(
+        1 for opt in options if type(opt) is dict and opt.get("kind") == "allow_once"
+    )
+    reject_once_count = sum(
+        1 for opt in options if type(opt) is dict and opt.get("kind") == "reject_once"
+    )
     choices: list[str] = []
     labels: list[str] = []
     details: list[str] = []
@@ -488,51 +494,124 @@ def _acp_permission(
             and kind in {"allow_once", "allow_always", "reject_once", "reject_always"}
         )
         seen_ids.add(option_id)
-        if kind in {"allow_once", "reject_once"}:
+        if kind == "allow_once":
             choices.append(option_id)
-            labels.append(name)
-            details.append(
-                "Allow this exact action once."
-                if kind == "allow_once"
-                else "Reject this action once."
-            )
+            labels.append("Allow once" if allow_once_count == 1 else f"Allow once ({name})")
+            details.append("Allow this exact action once.")
+        elif kind == "reject_once":
+            choices.append(option_id)
+            labels.append("Reject once" if reject_once_count == 1 else f"Reject once ({name})")
+            details.append("Reject this action once.")
     _require(bool(choices))
     return params, action, choices, labels, details
 
 
-def _acp_permission_message(
+def _compact_preview(text: str, limit: int) -> tuple[str, bool]:
+    multiline = "\n" in text or "\r" in text
+    compact = " ".join(text.split())
+    if len(compact) > limit:
+        return compact[: limit - 1].rstrip() + "…", True
+    return compact, multiline
+
+
+def _acp_permission_presentation(
     params: dict[str, Any],
     action: dict[str, Any],
     *,
     provider_label: str,
     metadata_heading: str,
     metadata: Any,
-) -> str:
-    summary = {
-        key: action[key]
-        for key in ("title", "kind", "rawInput", "content", "locations")
-        if action.get(key) not in (None, {}, [], "")
-    }
-    lines = [
-        f"{provider_label} requests a decision for exactly one pending tool call.",
-        "Action (untrusted action data):",
-        canonical(summary).decode(),
-    ]
-    if metadata is not None:
-        lines.extend([metadata_heading, canonical(metadata).decode()])
-    lines.extend(
-        [
-            "Allowing runs this exact action once with unchanged input. "
-            "No future permissions are granted.",
-            "The complete original request remains available in Technical details below.",
-        ]
+) -> tuple[str, str]:
+    raw_input = action.get("rawInput")
+    input_dict = raw_input if isinstance(raw_input, dict) else {}
+    meta_dict = metadata if isinstance(metadata, dict) else {}
+
+    title = action.get("title").strip() if isinstance(action.get("title"), str) else ""
+    tool_name = (
+        meta_dict.get("tool_name").strip() if isinstance(meta_dict.get("tool_name"), str) else ""
+    )
+    kind = action.get("kind").strip() if isinstance(action.get("kind"), str) else ""
+
+    description = ""
+    for key in ("description", "explanation", "summary"):
+        val = input_dict.get(key)
+        if isinstance(val, str) and val.strip():
+            description = val.strip()
+            break
+    review_note = ""
+    for key in ("reason", "summary", "message"):
+        val = meta_dict.get(key)
+        if isinstance(val, str) and val.strip():
+            review_note = val.strip()
+            break
+
+    command = ""
+    for key in ("command", "cmd", "CommandLine"):
+        val = input_dict.get(key)
+        if isinstance(val, str) and val.strip():
+            command = val
+            break
+
+    target = ""
+    for key in ("path", "file_path", "target_file", "target_path", "cwd", "url"):
+        val = input_dict.get(key)
+        if isinstance(val, str) and val.strip():
+            target = val.strip()
+            break
+    if not target and isinstance(action.get("locations"), list):
+        for loc in action["locations"]:
+            if isinstance(loc, dict) and isinstance(loc.get("path"), str) and loc["path"].strip():
+                target = loc["path"].strip()
+                break
+            if isinstance(loc, str) and loc.strip():
+                target = loc.strip()
+                break
+
+    lines = [f"{provider_label} requests one-time approval for a pending action."]
+    if title and tool_name and tool_name.lower() not in title.lower():
+        lines.append(f"Action: {title} ({tool_name})")
+    elif title:
+        lines.append(f"Action: {title}")
+    elif tool_name:
+        lines.append(f"Action: {tool_name}")
+    elif kind:
+        lines.append(f"Action: {kind}")
+    if description:
+        preview, _ = _compact_preview(description, 200)
+        lines.append(f"Summary: {preview}")
+    if review_note:
+        preview, _ = _compact_preview(review_note, 200)
+        lines.append(f"Review note: {preview}")
+    if command:
+        preview, clipped = _compact_preview(command, 140)
+        suffix = " (full command in Details below)" if clipped else ""
+        lines.append(f"Command: {preview}{suffix}")
+    elif target:
+        preview, _ = _compact_preview(target, 160)
+        lines.append(f"Target: {preview}")
+    lines.append(
+        "Allowing runs this exact action once with unchanged input. "
+        "No future permissions are granted."
     )
     if any(option["kind"] in {"allow_always", "reject_always"} for option in params["options"]):
         lines.append(
             "Session-wide or persistent alternatives are information only; "
             "they cannot be selected here."
         )
-    return "\n".join(lines)
+    lines.append("Expand Details below to inspect the exact command, parameters, and full request.")
+
+    summary = {
+        key: action[key]
+        for key in ("title", "kind", "rawInput", "content", "locations")
+        if action.get(key) not in (None, {}, [], "")
+    }
+    detail_parts = []
+    if command:
+        detail_parts.append("Exact command (untrusted action data):\n" + command)
+    detail_parts.append("Action (untrusted action data):\n" + canonical(summary).decode())
+    if metadata is not None:
+        detail_parts.append(f"{metadata_heading}\n" + canonical(metadata).decode())
+    return "\n".join(lines), "\n\n".join(detail_parts)
 
 
 def _acp_question(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -585,6 +664,8 @@ _grok_question = _acp_question
 
 def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     native, original = context["native"], context["original"]
+    action_details: str | None = None
+    action_details_label: str | None = None
     if native["route"] == "claude.permission":
         from fenric.claude_permission import _request
 
@@ -614,23 +695,25 @@ def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         prompt = "Choose the exact native decision"
     elif native["route"] == "agy.permission":
         params, action, choices, labels, details = _acp_permission(context)
-        message = _acp_permission_message(
+        message, action_details = _acp_permission_presentation(
             params,
             action,
             provider_label="Antigravity",
             metadata_heading="Auto-review escalation metadata:",
             metadata=_agy_auto_review(params, action),
         )
+        action_details_label = "Details — exact command and action data"
         prompt = "Choose what happens to this action"
     elif native["route"] == "grok.permission":
         params, action, choices, labels, details = _acp_permission(context)
-        message = _acp_permission_message(
+        message, action_details = _acp_permission_presentation(
             params,
             action,
             provider_label="Grok Build",
             metadata_heading="Tool metadata:",
             metadata=_grok_tool_meta(params, action),
         )
+        action_details_label = "Details — exact command and action data"
         prompt = "Choose what happens to this action"
     else:
         params, choices = _codex_command(context)
@@ -644,7 +727,7 @@ def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         message = _command_message(params)
         prompt = "Choose what happens to this command"
     _require(context["choices"] == choices)
-    spec = {
+    spec: dict[str, Any] = {
         "verb": "ask",
         "title": "Approve exactly one pending action",
         "message": message,
@@ -660,6 +743,9 @@ def _approval(context: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
             }
         ],
     }
+    if action_details is not None:
+        spec["details"] = action_details
+        spec["details_label"] = action_details_label
     return spec, {"type": "string", "enum": choices}
 
 

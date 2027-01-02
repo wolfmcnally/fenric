@@ -126,7 +126,7 @@ fenric --version
 It prints the version:
 
 ```text
-fenric 0.7.1
+fenric 0.8.0
 ```
 
 ## Focus and deliberate keyboard responses
@@ -198,6 +198,8 @@ Shows a message. Prints `ok`.
 | `--title` | A heading inside the dialog. |
 | `--message` | The message. Required. |
 | `--detail` | Secondary text. |
+| `--details` | Optional technical details shown in a collapsed disclosure section. |
+| `--details-label` | Optional heading for `--details` (requires `--details`). Default `Details`. |
 | `--copy-text` | Exact nonblank UTF-8 text for the literal copy view. |
 | `--copy-file` | Read the literal payload from a UTF-8 file without newline conversion; excludes `--copy-text` or a spec copy payload. |
 
@@ -238,6 +240,8 @@ Asks yes or no. Prints `true` or `false`; either is an answer and exits 0.
 | `--title` | A heading inside the dialog. |
 | `--message` | The question. Required. |
 | `--detail` | Secondary text. |
+| `--details` | Optional technical details shown in a collapsed disclosure section. |
+| `--details-label` | Optional heading for `--details` (requires `--details`). Default `Details`. |
 | `--yes-label` | The label of the yes button. Default `Yes`. |
 | `--no-label` | The label of the no button. Default `No`. |
 
@@ -269,6 +273,8 @@ Chooses one option, or several. Prints the chosen option as a JSON string, or wi
 |---|---|
 | `--title` | A heading inside the dialog. |
 | `--message` | The prompt. Required. |
+| `--details` | Optional technical details shown in a collapsed disclosure section. |
+| `--details-label` | Optional heading for `--details` (requires `--details`). Default `Details`. |
 | `--option` | One option; repeat for each. From the command line an option's label is also its id; a spec can give them separately. |
 | `--multiple` | Allow several choices. |
 
@@ -308,6 +314,8 @@ For several substantial decisions, prefer an `ask` spec with `"presentation":"wi
 |---|---|
 | `--title` | A heading inside the dialog. |
 | `--message` | Text above the questions. |
+| `--details` | Optional technical details shown in a collapsed disclosure section. |
+| `--details-label` | Optional heading for `--details` (requires `--details`). Default `Details`. |
 | `--question` | One free-text question; repeat for each. |
 | `--gallery-file` | Local PNG manifest, producing a paged image-comment wizard; mutually exclusive with other question specs. |
 

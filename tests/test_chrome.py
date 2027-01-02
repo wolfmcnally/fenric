@@ -68,6 +68,16 @@ def test_spec_strings_are_escaped_in_trusted_markup() -> None:
     assert "<img" not in document
     assert document.count(html.escape(HOSTILE, quote=True)) == 8
     assert "SENTINEL" not in "".join(scripts_of(document))
+    details_page = page_for(
+        verb="confirm",
+        message="Run deployment?",
+        details=HOSTILE,
+        details_label=HOSTILE,
+    )
+    assert '<details class="caller-details">' in details_page
+    assert '<details class="caller-details" open' not in details_page
+    assert "<img" not in details_page
+    assert details_page.count(html.escape(HOSTILE, quote=True)) == 2
     payload = '\ufeff\r\n<script>window.BAD = true</script>\t"literal"\n'
     copy_page = page_for(verb="notify", message="Copy only payload", copy_text=payload)
     encoded = re.search(r'data-copy-base64="([^"]+)"', copy_page)

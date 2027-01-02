@@ -52,6 +52,20 @@ p { margin: 0 0 10px; }
 .message { font-size: 15px; white-space: pre-wrap; }
 body[data-integrated] .message { overflow-wrap: anywhere; }
 .detail { color: var(--muted); font-size: 12.5px; white-space: pre-wrap; }
+.caller-details {
+  margin: 10px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+}
+.caller-details summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.caller-details pre {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.45 ui-monospace, monospace;
+}
 fieldset { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
 legend, .label { display: block; margin: 0 0 4px; padding: 0; font-weight: 600; }
 .choice { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }

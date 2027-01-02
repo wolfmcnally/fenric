@@ -47,6 +47,8 @@ fenric: error: questions[0] a text question takes no options
 | `title` | string | A heading inside the dialog. |
 | `message` | string, required | The message. |
 | `detail` | string | Secondary text. |
+| `details` | string | Optional technical details shown in a collapsed disclosure section. |
+| `details_label` | string | Optional summary heading for `details` (requires `details`). Default `Details`. |
 | `copy_text` | nonblank UTF-8 string | Optional literal payload in a selectable plain-text view with a Copy button. Copy writes only this payload and does not settle the dialog. |
 
 Result: the status `ok`.
@@ -71,6 +73,8 @@ ok
 | `title` | string | A heading inside the dialog. |
 | `message` | string, required | The question. |
 | `detail` | string | Secondary text. |
+| `details` | string | Optional technical details shown in a collapsed disclosure section. |
+| `details_label` | string | Optional summary heading for `details` (requires `details`). Default `Details`. |
 | `yes_label` | string | The yes button's label. Default `Yes`. |
 | `no_label` | string | The no button's label. Default `No`. |
 
@@ -95,6 +99,8 @@ true
 |---|---|---|
 | `title` | string | A heading inside the dialog. |
 | `message` | string, required | The prompt. |
+| `details` | string | Optional technical details shown in a collapsed disclosure section. |
+| `details_label` | string | Optional summary heading for `details` (requires `details`). Default `Details`. |
 | `options` | list, required | See [Options](#options). |
 | `multiple` | boolean | Allow several choices. Default false. |
 
@@ -126,6 +132,8 @@ Ticking nothing is an answer too:
 |---|---|---|
 | `title` | string | A heading inside the dialog. |
 | `message` | string | Text above the questions. |
+| `details` | string | Optional technical details shown in a collapsed disclosure section. |
+| `details_label` | string | Optional summary heading for `details` (requires `details`). Default `Details`. |
 | `presentation` | string | `form` (default, all at once) or `wizard` (pages followed by review). |
 | `questions` | list, required | One or more questions. |
 

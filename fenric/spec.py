@@ -41,10 +41,12 @@ MAX_FRAME_HEIGHT = 2000
 _COMMON_FIELDS = {"verb", "app", "timeout"}
 # Each verb's own fields, beside the three every spec accepts.
 VERB_FIELDS: dict[str, frozenset[str]] = {
-    "notify": frozenset({"message", "title", "detail", "copy_text"}),
-    "confirm": frozenset({"message", "title", "detail", "yes_label", "no_label"}),
-    "pick": frozenset({"message", "title", "options", "multiple"}),
-    "ask": frozenset({"message", "title", "questions", "presentation"}),
+    "notify": frozenset({"message", "title", "detail", "details", "details_label", "copy_text"}),
+    "confirm": frozenset(
+        {"message", "title", "detail", "details", "details_label", "yes_label", "no_label"}
+    ),
+    "pick": frozenset({"message", "title", "details", "details_label", "options", "multiple"}),
+    "ask": frozenset({"message", "title", "details", "details_label", "questions", "presentation"}),
     "secret": frozenset({"message", "title", "fields", "store", "into", "store_label"}),
     "form": frozenset({"title", "catalog", "components"}),
     "custom": frozenset({"title", "html", "height"}),
@@ -192,12 +194,26 @@ def _height(obj: Mapping[str, Any]) -> int:
     return value
 
 
+def _details_fields(spec: Mapping[str, Any]) -> dict[str, Any]:
+    details = _text(spec, "details", "details")
+    label = _text(spec, "details_label", "details_label")
+    if label is not None and details is None:
+        raise SpecError("details_label", "requires details")
+    extra: dict[str, Any] = {}
+    if details is not None:
+        extra["details"] = details
+    if label is not None:
+        extra["details_label"] = label
+    return extra
+
+
 def _notify(spec: Mapping[str, Any]) -> tuple[dict[str, Any], None]:
     _only(spec, _COMMON_FIELDS | VERB_FIELDS["notify"], "spec")
     fields = {
         "message": _text(spec, "message", "message", required=True),
         "title": _text(spec, "title", "title"),
         "detail": _text(spec, "detail", "detail"),
+        **_details_fields(spec),
     }
     if "copy_text" in spec:
         payload = _text(spec, "copy_text", "copy_text", required=True)
@@ -217,6 +233,7 @@ def _confirm(spec: Mapping[str, Any]) -> tuple[dict[str, Any], None]:
         "detail": _text(spec, "detail", "detail"),
         "yes_label": _text(spec, "yes_label", "yes_label", default="Yes"),
         "no_label": _text(spec, "no_label", "no_label", default="No"),
+        **_details_fields(spec),
     }, None
 
 
@@ -227,6 +244,7 @@ def _pick(spec: Mapping[str, Any]) -> tuple[dict[str, Any], None]:
         "title": _text(spec, "title", "title"),
         "options": _options(spec, "options", "options"),
         "multiple": _flag(spec, "multiple", "multiple"),
+        **_details_fields(spec),
     }, None
 
 
@@ -335,6 +353,7 @@ def _ask(spec: Mapping[str, Any]) -> tuple[dict[str, Any], None]:
         "title": _text(spec, "title", "title"),
         "questions": questions,
         "presentation": presentation,
+        **_details_fields(spec),
     }, None
 
 

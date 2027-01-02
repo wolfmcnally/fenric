@@ -107,6 +107,14 @@ def build_page(
         parts.append(f'<p class="message">{_e(fields["message"])}</p>')
     if fields.get("detail"):
         parts.append(f'<p class="detail">{_e(fields["detail"])}</p>')
+    if fields.get("details"):
+        label = fields.get("details_label") or "Details"
+        parts.append(
+            '<details class="caller-details">'
+            f"<summary>{_e(label)}</summary>"
+            f"<pre>{_e(fields['details'])}</pre>"
+            "</details>"
+        )
     if interaction is not None:
         technical = interaction.get("technical_details", False)
         heading = "Receiving context" if technical else "Requesting host"
