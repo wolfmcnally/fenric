@@ -4,6 +4,12 @@ All notable changes to Fenric are recorded here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.7.1] — 2027-01-01
+
+### Changed
+
+- Increased the default dialog hard time limit (`HARD_LIMIT_SECONDS`) from 300 seconds (5 minutes) to 1800 seconds (30 minutes) when `--timeout` is omitted or after interaction, keeping `MAX_TIMEOUT_SECONDS` at 3600 seconds.
+
 ## [0.7.0] — 2027-01-01
 
 ### Added

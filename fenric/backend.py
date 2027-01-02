@@ -20,7 +20,7 @@ from fenric.chrome import Page
 if TYPE_CHECKING:
     from fenric.session import Session
 
-HARD_LIMIT_SECONDS = 300.0
+HARD_LIMIT_SECONDS = 1800.0
 SAFETY_NET_SECONDS = 12.0
 _MIN_HEIGHT, _MAX_HEIGHT, _INITIAL_HEIGHT = 120, 900, 260
 _HTML_MIN_SIZE = (360, 320)

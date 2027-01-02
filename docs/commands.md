@@ -126,7 +126,7 @@ fenric --version
 It prints the version:
 
 ```text
-fenric 0.7.0
+fenric 0.7.1
 ```
 
 ## Focus and deliberate keyboard responses
@@ -326,7 +326,7 @@ Typing a branch name and a note and pressing OK prints:
 {"q1":"fix-login-timeout","q2":"Leave the session code alone."}
 ```
 
-For screenshot comments, use `--gallery-file` with the [manifest contract](spec.md#images-and-screenshot-galleries) and [worked example](examples.md#comment-on-screenshots). Image filenames resolve relative to the manifest. Back/Next and review/Edit preserve comments while the page is open, and results retain the manifest's image IDs. The example sets `timeout` to 3600; without it the ordinary hard limit is five minutes even after interaction. Image inspection cancels the visible countdown, not the hard deadline.
+For screenshot comments, use `--gallery-file` with the [manifest contract](spec.md#images-and-screenshot-galleries) and [worked example](examples.md#comment-on-screenshots). Image filenames resolve relative to the manifest. Back/Next and review/Edit preserve comments while the page is open, and results retain the manifest's image IDs. The example sets `timeout` to 3600; without it the ordinary hard limit is 30 minutes even after interaction. Image inspection cancels the visible countdown, not the hard deadline.
 
 Start with the [picture and audio guide](media.md) for screenshot sizing, original/copy provenance and the present → actual protected URL → prompt authorized handoff → same-invocation result → owned cleanup workflow. Gallery feedback never authorizes another operation.
 
@@ -671,7 +671,7 @@ fenric: remote: unavailable: headless
 
 ## Time limits
 
-Every window has a hard time limit, enforced from outside the page. Without `--timeout`, it is 300 seconds. With `--timeout N`, an untouched dialog expires at N seconds (and the window is closed from outside at N + 12 seconds if the page never reports); once the person edits an answer or activates an enabled dialog control, the dialog waits for them until 300 seconds or N + 12 seconds, whichever is later. With the largest timeout, 3600, a window can stay open for 3612 seconds.
+Every window has a hard time limit, enforced from outside the page. Without `--timeout`, it is 1800 seconds. With `--timeout N`, an untouched dialog expires at N seconds (and the window is closed from outside at N + 12 seconds if the page never reports); once the person edits an answer or activates an enabled dialog control, the dialog waits for them until 1800 seconds or N + 12 seconds, whichever is later. With the largest timeout, 3600, a window can stay open for 3612 seconds.
 
 ## The library
 

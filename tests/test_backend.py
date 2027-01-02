@@ -318,11 +318,11 @@ def message(main_frame: bool) -> Any:
 
 
 def test_hard_deadline_rule() -> None:
-    assert hard_deadline(None, touched=False) == 300.0
-    assert hard_deadline(None, touched=True) == 300.0
+    assert hard_deadline(None, touched=False) == 1800.0
+    assert hard_deadline(None, touched=True) == 1800.0
     assert hard_deadline(5, touched=False) == 17.0
-    assert hard_deadline(5, touched=True) == 300.0
-    assert hard_deadline(600, touched=True) == 612.0
+    assert hard_deadline(5, touched=True) == 1800.0
+    assert hard_deadline(2400, touched=True) == 2412.0
 
 
 def test_selected_html_window_preserves_person_chosen_size(

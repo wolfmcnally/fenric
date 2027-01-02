@@ -33,7 +33,7 @@ uv tool install .
 or from a built wheel:
 
 ```bash
-uv tool install fenric-0.7.0-py3-none-any.whl
+uv tool install fenric-0.7.1-py3-none-any.whl
 ```
 
 or with [pipx](https://pipx.pypa.io/):

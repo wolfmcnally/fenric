@@ -77,7 +77,7 @@ Every frame that holds caller-composed content sits in a bordered area with a "G
 
 ## Nothing waits forever
 
-Every window has a hard time limit, enforced from outside the page, so a script that never yields cannot hold it open: 300 seconds by default, or, with a timeout of N seconds, N + 12 seconds or 300 seconds, whichever is later (the [command reference](commands.md#time-limits) gives the details). Each chart toolchain step is limited to 120 seconds and each store command to 30.
+Every window has a hard time limit, enforced from outside the page, so a script that never yields cannot hold it open: 1800 seconds by default, or, with a timeout of N seconds, N + 12 seconds or 1800 seconds, whichever is later (the [command reference](commands.md#time-limits) gives the details). Each chart toolchain step is limited to 120 seconds and each store command to 30.
 
 ## Selecting, copying and speaking text
 
